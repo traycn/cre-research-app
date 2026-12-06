@@ -208,6 +208,8 @@ def test_build_writes_files_and_joins_land_use(tmp_path, small_page, monkeypatch
     assert "lu" not in by["039-231-036"]
     meta = json.loads((tmp_path / "meta.json").read_text())
     assert meta["parcel_count"] == 2 and meta["warnings"] == []
+    q = json.loads((tmp_path / "quality.json").read_text())
+    assert q["gated"] == list(b.GATED_FIELDS) and "land_use" not in q["gated"]
     assert set(meta["field_key"]) >= {"a", "s", "c", "ac", "sf", "lu", "x", "y"}
 
     assert by["071-220-016"]["t10"] == "003001" and by["071-220-016"]["t20"] == "003001"

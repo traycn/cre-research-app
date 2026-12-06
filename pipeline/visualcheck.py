@@ -47,7 +47,7 @@ async def run(base: str, expect_version: str | None = None, chrome: str | None =
                 problems.append(f"home: parcel card lacks '{needle}'")
         bad_rates = await page.locator("#q-rows td.rate-bad").count()
         if bad_rates:
-            problems.append(f"home: {bad_rates} failing check(s) on the data-quality panel")
+            problems.append(f"home: {bad_rates} failing gated check(s) on the data-quality panel")
         if expect_version:
             srcs = await page.evaluate("[...document.scripts].map(s => s.src).join(' ')")
             if f"v={expect_version[:7]}" not in srcs:
