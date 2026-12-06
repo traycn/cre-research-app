@@ -135,7 +135,7 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Verification:* the Courtyard Marriott Goleta values in Benchmark 2023-B39's 2026-11-25 ABS-EE (revenue, opex, NOI, occupancy, period, valuation, balance, status, rooms) are always read and gated as `cmbs_monthly_reference`.
 - *Limits:* deals from before Nov 2016 have no ABS-EE. Loans that paid off drop out of later filings.
 
-**D-27 (2026-12-06), Accepted.** Federal leases in the county come from GSA's Inventory of Owned and Leased Properties (IOLP) leases spreadsheet on data.gov. The build finds the newest release through the CKAN API (`package_show`) because the file name changes each release.
+**D-27 (2026-12-06), Accepted.** Federal leases in the county come from GSA's Inventory of Owned and Leased Properties (IOLP) leases spreadsheet on data.gov. The build finds the newest release by reading the dataset page's links, because the file name changes each release (data.gov's old CKAN API now returns 404).
 - *Kept:* California rows whose city is a county place: building name, address, rentable SF, available SF, lease number, effective and expiration dates. Records are matched to a parcel by situs when unique, else geocoded (D-24).
 - *Rent:* IOLP's documented lease fields have **no annual rent**. If a release includes an annual-rent column, rent per RSF is derived and used as a lease rate (office); otherwise the leases are shown as facts, and the site says the release has no rent. `meta.gsa_leases.has_annual_rent` records which case applied.
 - *Grid:* federal leases appear in Suggest comps for office grids and can be loaded; base rent is prefilled only when GSA publishes rent (noted as GSA annual rent ÷ RSF, usually full service).

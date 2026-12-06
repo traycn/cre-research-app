@@ -16,7 +16,7 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 ## 2026-12-06: Federal leases from GSA IOLP (PR E)
 
 **What changed**
-- New `pipeline/sources/gsa_leases.py` (D-27): newest IOLP leases spreadsheet via the data.gov CKAN API, parsed with openpyxl, filtered to county places, matched to parcels or geocoded. Writes `site/data/leases_gsa.json` and `meta.gsa_leases` (counts, columns found, whether annual rent exists). Live-check covers the file.
+- New `pipeline/sources/gsa_leases.py` (D-27): newest IOLP leases spreadsheet found from the data.gov dataset page (the old CKAN API returns 404, found in the first real build), parsed with openpyxl, filtered to county places, matched to parcels or geocoded. Writes `site/data/leases_gsa.json` and `meta.gsa_leases` (counts, columns found, whether annual rent exists). Live-check covers the file.
 - Site: a "Federal leases (GSA)" table on the Comps page; GSA rent per RSF joins the office lease-rate median when published; federal leases appear in grid suggestions and can be loaded.
 - Finding: IOLP's documented lease fields have no annual rent. The first real build will confirm the current release's columns.
 - Tests: 144 offline (county filter, dates, rent column present or absent, header change, build integration). Headless Chrome: table, status line, suggestion and load work with no page errors.
