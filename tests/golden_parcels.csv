@@ -1,0 +1,27 @@
+apn,city,property_type,expected_situs1,expected_polygon_sqft,expected_flood_zone,verified_on,notes
+071-220-016,Goleta,Industrial land (IG),5320 OVERPASS RD,45207,X,2026-12-04,Reference parcel. County polygon 45207 SF; assessor acreage 1.14 ac. FEMA zone X (minimal). Crexi lot SF 45242.
+069-110-090,Goleta,Retail,,,,,From research sample; expected values to be filled from primary sources
+071-111-046,Goleta,Retail,,,,,Crexi lot SF vs acreage off by 28.7%; check polygon
+073-150-002,Goleta,Industrial,,,,,Crexi shows 285000 SF building on 213880 SF lot; check
+073-610-004,Goleta,Office,,,,,
+073-160-011,Goleta,Industrial,,,,,
+073-050-047,Goleta,Office,,,,,Crexi zoning BP vs broker text M-RP
+075-202-001,Isla Vista,Multifamily,,,,,
+037-211-032,Santa Barbara,Retail,,,,,Crexi lot SF vs acreage off by 5.0%
+039-183-053,Santa Barbara,Multifamily,,,,,
+017-022-009,Santa Barbara,Industrial,,,,,
+037-212-024,Santa Barbara,Retail,,,,,
+039-282-031,Santa Barbara,Office,,,,,Crexi zoning C2 possibly stale
+037-131-024,Santa Barbara,Mixed use,,,,,Crexi zoning CM possibly stale
+037-052-006,Santa Barbara,Special purpose,,,,,
+027-091-006,Santa Barbara,Multifamily,,,,,
+037-042-002,Santa Barbara,Retail,,,,,Crexi zoning C2 possibly stale
+029-313-019,Santa Barbara,Industrial,,,,,
+155-170-065,Carpinteria,Land / agricultural,,,,,No situs address
+004-039-009,Carpinteria,Retail,,,,,
+125-101-014,Santa Maria,Office,,,,,Crexi OZ = Yes
+125-221-038,Santa Maria,Office,,,,,
+121-090-010,Santa Maria,Special purpose,,,,,
+099-141-029,Lompoc,Retail,,,,,
+093-450-004,Lompoc,Industrial,,,,,
+089-070-006,Lompoc,Special purpose,,,,,Crexi OZ = Yes

@@ -1,0 +1,63 @@
+name: Comp submission
+description: Submit a sale or lease comp. By submitting, you license this data to the project under its data terms.
+title: "[Comp] <address>"
+labels: ["comp", "needs-review"]
+body:
+  - type: dropdown
+    id: comp_type
+    attributes:
+      label: Comp type
+      options: [Sale, Lease]
+    validations: { required: true }
+  - type: input
+    id: apn
+    attributes:
+      label: APN (Santa Barbara County, NNN-NNN-NNN)
+    validations: { required: true }
+  - type: input
+    id: address
+    attributes:
+      label: Address
+    validations: { required: true }
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status of the figures
+      options: [Asking / listing, Closed - verified by party to deal, Closed - unverified, Pro forma]
+    validations: { required: true }
+  - type: input
+    id: date
+    attributes:
+      label: Sale or lease date (YYYY-MM-DD)
+  - type: input
+    id: price_or_rent
+    attributes:
+      label: Sale price ($) or base rent ($/SF, state /mo or /yr)
+  - type: input
+    id: noi
+    attributes:
+      label: NOI ($/yr), and whether actual T-12, pro forma or underwritten
+  - type: input
+    id: cap_rate
+    attributes:
+      label: Cap rate (%), asking or closing
+  - type: input
+    id: sf
+    attributes:
+      label: Building SF / rentable SF (RSF) / usable SF (USF)
+  - type: input
+    id: lease_terms
+    attributes:
+      label: Lease type (NNN, MG, FS), term, TI, free rent (lease comps)
+  - type: textarea
+    id: source
+    attributes:
+      label: Source and how you know (OM, lease, closing statement, broker)
+    validations: { required: true }
+  - type: checkboxes
+    id: license
+    attributes:
+      label: Permission
+      options:
+        - label: I have the right to share this data and license it to this project for public display.
+          required: true

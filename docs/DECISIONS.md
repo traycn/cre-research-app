@@ -1,0 +1,28 @@
+# DECISIONS: CRE Research App
+
+A record of decisions and why they were made. Format per entry: ID, date, status (Accepted / Superseded by D-xx / Proposed), decision, why, consequences.
+
+---
+
+**D-01 (2026-12-04), Accepted.** Rebuild the data from primary public sources; use Crexi only as a guide to which fields to build.
+- *Why:* Crexi's Terms of Service prohibit scraping, and its paid values are masked anyway.
+- *Consequences:* We need one adapter per source, and some fields (owner contacts, Crexi comps) are out of reach without licensing.
+
+**D-02 (2026-12-04), Accepted.** Start with Santa Barbara County, CA, end to end, before adding other counties.
+- *Why:* One county proves the pipeline and the verification; others become new adapters.
+
+**D-03 (2026-12-04), Proposed.** Host for free: static-first on GitHub Pages, with data pulled and built on a schedule by GitHub Actions and queried in the browser.
+- *Why:* Zero cost and nothing to keep running.
+- *Consequences:* No server-side database; data must fit GitHub's file and site limits. On the free plan, Pages likely requires a public repo, so all published data must be redistributable. Confirm against GitHub docs before accepting.
+
+**D-04 (2026-12-04), Accepted.** For lot size, use the county parcel polygon area as the reference; store the assessor's acreage as a separate field.
+- *Why:* On the reference parcel, the county's acreage is about 10% larger than its own polygon, while Crexi matches the polygon to within 0.1%.
+
+**D-05 (2026-12-04), Accepted.** Route zoning lookups by the assessor's jurisdiction field, not the mailing city.
+- *Why:* Some parcels with a Goleta address are in the City of Santa Barbara's jurisdiction.
+
+**D-06 (2026-12-04), Accepted.** Treat comps (NOI, cap rate, rents, RSF/USF) as data we collect: SEC EDGAR CMBS filings plus user submissions. Record the source and status (asking, closed, pro forma, verified) on every comp field.
+- *Why:* None of these fields exist in free public records.
+
+**D-07 (2026-12-04), Accepted.** Verification runs in CI against golden parcels and reports a match rate per field.
+- *Why:* The research run showed that unverified data has systematic problems.

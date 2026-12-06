@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# Secrets and local config
+.env
+.env.*
+*.key
+
+# Pipeline outputs (published via Actions/Releases, not committed)
+data/raw/
+data/build/
+*.parquet
+*.duckdb
+*.pmtiles
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
