@@ -7,9 +7,12 @@ on:
   schedule:
     - cron: "23 11 * * *"   # nightly, 11:23 UTC (~3:23 am Pacific)
   workflow_dispatch:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
+  issues: read
   pages: write
   id-token: write
 
@@ -33,6 +36,7 @@ jobs:
       - name: Build parcel data from county sources
         env:
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m pipeline.build --out site/data
       - id: meta
         run: echo "generated_at=$(python -c "import json;print(json.load(open('site/data/meta.json'))['generated_at'])")" >> "$GITHUB_OUTPUT"

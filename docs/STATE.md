@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (demographics; live check; auto-merge)
+Last updated: 2026-12-05 (comp intake)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -16,7 +16,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - **Live site:** https://traycn.github.io/cre-research-app/. Search by APN or address. The property card shows lot size (GIS polygon and assessor acreage), county land use, FEMA flood zone (live), a parcel outline map (live) and an assessor-record link. There's also a data-quality table and deep links (`#apn=071-220-016`).
 - **Nightly build:** `pipeline/build.py` runs in the `Deploy site` workflow (11:23 UTC). It writes `site/data/{parcels,meta,quality}.json`, which aren't committed. It won't publish if golden parcels go missing or stop matching.
 - **Source adapters:** county GIS parcel layer (South Coast), assessor detail page (countywide), FEMA NFHL.
-- **Tests:** 51 offline tests (CI, including Python/JS grid parity) and 30 live checks plus a full build check (Verify, weekly and manual).
+- **Tests:** 66 offline tests (CI, including Python/JS grid parity) and 30 live checks plus a full build check (Verify, weekly and manual).
 - **Workflows:** `ci.yml`, `verify.yml` (verify + build-check), `pages.yml` (build + deploy, nightly). All on Node 24 actions.
 - **Comparison grid:** `pipeline/grid.py` + `site/grid-engine.js` (parity-tested), feature catalogs for office, industrial, retail and multifamily, and `site/grid.html` (editable, CSV/JSON/print). Sample: `site/grids/irem-sample.json`.
 - Comp submission issue form; `CLAUDE.md` and the docs.
@@ -32,7 +32,8 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 | Opportunity Zones (CDFI lists 2018 + 2027, IRS notices) | Built; matched by 2010/2020 TIGER tracts; gated |
 | Census ACS demographics (2020 tracts) | Built; newest 5-year release; not gated |
 | City and county zoning | To do; route by assessor jurisdiction |
-| SEC EDGAR CMBS | To do (milestone 5) |
+| Comp submissions (GitHub Issue form) | Built; comps.json + comps page + grid loader; empty until submitted |
+| SEC EDGAR CMBS | To do |
 | Owner names | No online county source |
 
 ## Known data facts
@@ -48,6 +49,6 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-0. Comp data intake (issue form → grids), CMBS (EDGAR) income data, and a source for year built and building SF.
+0. SEC EDGAR CMBS income data (NOI, occupancy, appraised value, cap rate); a source for year built and building SF; north county parcel polygons.
 1. Hand-verify more golden parcels (the build gate gets stronger with each).
 2. Milestone 3: Census demographics (key is set) and Opportunity Zone flags (2018 + 2027 lists).

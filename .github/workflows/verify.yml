@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: read
 
 jobs:
   verify:
@@ -46,6 +47,7 @@ jobs:
       - name: Full data build with quality gate
         env:
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m pipeline.build --out build-out
       - name: Report sizes
         run: |

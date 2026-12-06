@@ -56,3 +56,9 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 **D-14 (2026-12-05), Accepted.** Location demographics come from the Census ACS 5-year estimates by 2020 tract, taking the newest release available (2025, then 2024, then 2023): population, median household income, median age, housing units, vacancy %, renter %, unemployment %. County values are shown for comparison.
 - *Not gated:* if the key or API is unavailable, the build publishes with a warning.
 - *Consistency:* the sum of tract populations vs the county estimate is reported. ACS "not available" sentinels become null. The key never appears in outputs.
+
+**D-15 (2026-12-05), Accepted.** The comp database is built from GitHub Issue form submissions labeled `comp`. A comp is included only if the permission checkbox is ticked and it isn't labeled `rejected`; the `verified` label marks maintainer-checked comps. The parser reads labels from the form file itself, so form and parser can't drift. Rents are normalized to the IREM basis (annual $/RSF; multifamily $/unit/month): effective = base − concessions + pass-throughs + tenant-paid improvements.
+- *Checks per comp (shown, not exclusions):* missing APN or date; sale without price; lease without base rent; rent without a period; stated cap rate vs NOI ÷ price differing by more than 0.25 points.
+- *Refresh:* the site rebuilds on issue events (opened, edited, labeled, closed).
+- *Why:* there's no free public source of rents, NOI or cap rates (D-06), so comps must be contributed with provenance and permission.
+- *Consequences:* submissions are public. The database starts empty; quality depends on contributors and on maintainer review labels.

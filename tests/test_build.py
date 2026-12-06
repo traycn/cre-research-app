@@ -45,16 +45,19 @@ class FakeSession:
 
     def __init__(self, parcels, landuse, landuse_fails=False):
         self.parcels, self.landuse, self.landuse_fails = parcels, landuse, landuse_fails
+        self.issues = []
         self.headers = {}
         self.calls = []
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, headers=None):
         self.calls.append((url, dict(params or {})))
         if url in census_tracts.TIGER_LAYERS.values():
             return FakeResp({"features": [{"attributes": {"GEOID": "06083003001"}, "geometry": {"rings": SQUARE}}]}, url)
         for key, spec in qoz.LISTS.items():
             if url == spec["url"]:
                 return FakeResp(url=url, content=make_xlsx(REF[key]["tracts"], as_numbers=(key == "2018")))
+        if url.startswith("https://api.github.com/repos/"):
+            return FakeResp(self.issues, url)
         if url.startswith("https://api.census.gov/data/2025"):
             return FakeResp(None, url, status=404)
         if url.startswith("https://api.census.gov/data/"):
@@ -126,6 +129,7 @@ def test_build_writes_files_and_joins_land_use(tmp_path, small_page, monkeypatch
     assert (t["population"], t["median_household_income"], t["renter_pct"], t["vacancy_pct"], t["unemployment_pct"]) == (3000, 85000, 50.0, 5.0, 4.0)
     assert meta["acs"]["tracts"]["980000"]["median_household_income"] is None   # ACS sentinel -> null
     assert result["quality"]["acs"]["sum_vs_county_pct_diff"] == 0.0
+    assert json.loads((tmp_path / "comps.json").read_text()) == [] and meta["comps"]["count"] == 0
 
     q = result["quality"]["fields"]
     assert q["oz_lists"]["matched"] == 2
@@ -232,7 +236,8 @@ class LiveSession:
     def __init__(self, meta, parcels, quality, pages=None):
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
-        self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "grids/catalogs.json": '{"catalogs":{}}'}
+        self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -265,3 +270,15 @@ def test_livecheck_catches_stale_deploy_and_bad_data():
     probs = livecheck.check("https://x.test/site/", meta["generated_at"], 0, LiveSession(meta, parcels, quality, pages={"": "x"}))
     joined = " ".join(probs)
     assert "oz_lists" in joined and "Reference parcel" in joined and "grid.html" in joined
+
+
+
+def test_build_joins_comps_to_parcels(tmp_path, small_page, monkeypatch):
+    from tests.test_comps import issue
+    monkeypatch.delenv("CENSUS_API_KEY", raising=False)
+    s = FakeSession([parcel_feature("073-150-002", "26 CASTILIAN DR", 213880, 4.917)], [])
+    s.issues = [issue(), issue(number=2, labels=("comp", "rejected"))]
+    result = b.build(tmp_path, session=s)
+    comps_json = json.loads((tmp_path / "comps.json").read_text())
+    assert len(comps_json) == 1 and comps_json[0]["parcel"]["sf"] == 213880 and comps_json[0]["parcel"]["t20"] == "003001"
+    assert result["meta"]["comps"]["excluded"] == [{"number": 2, "reason": "labeled rejected"}]

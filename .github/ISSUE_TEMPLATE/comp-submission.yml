@@ -1,13 +1,24 @@
 name: Comp submission
-description: Submit a sale or lease comp. By submitting, you license this data to the project under its data terms.
+description: Submit a sale or lease comp. By submitting, you license this data to the project under its data terms. Submissions are public.
 title: "[Comp] <address>"
 labels: ["comp", "needs-review"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Each field becomes structured data in the app's comp database and can be loaded into a comparison grid.
+        Leave unknown fields blank; don't estimate. Rents are per rentable SF unless the property type is multifamily (per unit per month).
   - type: dropdown
     id: comp_type
     attributes:
       label: Comp type
       options: [Sale, Lease]
+    validations: { required: true }
+  - type: dropdown
+    id: property_type
+    attributes:
+      label: Property type
+      options: [Office, Industrial, Retail, Multifamily, Land, Other]
     validations: { required: true }
   - type: input
     id: apn
@@ -23,32 +34,89 @@ body:
     id: status
     attributes:
       label: Status of the figures
-      options: [Asking / listing, Closed - verified by party to deal, Closed - unverified, Pro forma]
+      options: [Asking / listing, Closed - verified by a party to the deal, Closed - unverified, Pro forma]
     validations: { required: true }
   - type: input
     id: date
     attributes:
-      label: Sale or lease date (YYYY-MM-DD)
+      label: Sale, lease or listing date (YYYY-MM-DD)
+    validations: { required: true }
   - type: input
-    id: price_or_rent
+    id: building_sf
     attributes:
-      label: Sale price ($) or base rent ($/SF, state /mo or /yr)
+      label: Building SF (gross)
+  - type: input
+    id: rsf
+    attributes:
+      label: Rentable SF (RSF)
+  - type: input
+    id: usf
+    attributes:
+      label: Usable SF (USF)
+  - type: input
+    id: year_built
+    attributes:
+      label: Year built (and renovated, if any)
+  - type: input
+    id: sale_price
+    attributes:
+      label: Sale price ($), sale comps
   - type: input
     id: noi
     attributes:
-      label: NOI ($/yr), and whether actual T-12, pro forma or underwritten
+      label: NOI ($ per year)
+  - type: dropdown
+    id: noi_basis
+    attributes:
+      label: NOI basis
+      options: [Actual trailing 12 months, Pro forma, Underwritten, Unknown]
   - type: input
     id: cap_rate
     attributes:
-      label: Cap rate (%), asking or closing
-  - type: input
-    id: sf
+      label: Cap rate (%)
+  - type: dropdown
+    id: cap_basis
     attributes:
-      label: Building SF / rentable SF (RSF) / usable SF (USF)
+      label: Cap rate basis
+      options: [Closing, Asking, Pro forma, Unknown]
   - type: input
-    id: lease_terms
+    id: base_rent
     attributes:
-      label: Lease type (NNN, MG, FS), term, TI, free rent (lease comps)
+      label: Base rent ($), lease comps
+  - type: dropdown
+    id: rent_period
+    attributes:
+      label: Rent period
+      options: [Per SF per year, Per SF per month, Per unit per month]
+  - type: dropdown
+    id: lease_type
+    attributes:
+      label: Lease type
+      options: [NNN, Modified gross, Full service gross, Industrial gross, Unknown]
+  - type: input
+    id: concessions
+    attributes:
+      label: Concessions, $ in the same unit and period as rent (e.g. free rent averaged over the term)
+  - type: input
+    id: pass_throughs
+    attributes:
+      label: Expense pass-throughs, $ in the same unit and period as rent
+  - type: input
+    id: tenant_improvements
+    attributes:
+      label: Tenant-paid improvements, $ in the same unit and period as rent
+  - type: input
+    id: term_months
+    attributes:
+      label: Lease term (months)
+  - type: input
+    id: days_on_market
+    attributes:
+      label: Days on market
+  - type: textarea
+    id: features
+    attributes:
+      label: Features (clear height, dock doors, parking ratio, amenities, condition…)
   - type: textarea
     id: source
     attributes:

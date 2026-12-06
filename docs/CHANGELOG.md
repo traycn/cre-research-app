@@ -4,6 +4,25 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Comp intake (issue form → comp database → grid)
+
+**What changed**
+- PR #4 (demographics, live check, auto-merge rule) and PR #5 (asset versioning) merged. Each passed CI, Verify, build-check, deploy and live-check, plus a browser check.
+- The comp issue form now has structured fields: comp and property type, status, date, building SF, RSF, USF, year built, sale price, NOI and basis, cap rate and basis, base rent, rent period, lease type, concessions, pass-throughs, tenant improvements, term, days on market, features, source, permission.
+- `pipeline/sources/comps.py`: fetches `comp` issues (GitHub API, Actions token), parses bodies by the form's own labels, normalizes to IREM effective rent, derives $/SF, load factor and cap rate from NOI ÷ price, applies inclusion rules and per-comp checks (D-15).
+- Build: writes `site/data/comps.json` (with parcel facts joined by APN); `meta.comps` holds count, verified, exclusions with reasons, and form link. Deploy runs on issue events; the workflows get `issues: read`.
+- Site: `comps.html` (filter by type, sale/lease, verified; every row links to its submission; checks shown). The grid gets a "Load from comp database" picker per column (name, rent block, APN facts, a source link with status and verified mark). Nav links added; live-check covers the comps page and data.
+- `pyyaml` added. Tests: 66 offline.
+
+**Verified locally**
+- Sample lease comp: $1.65/SF/mo NNN, $0.10 concessions, $0.35 pass-throughs → $19.80/yr base, $22.80/yr effective. Loaded into a grid with a second comp → market rent $21.60.
+
+**Follow-ups**
+- The database is empty until comps are submitted.
+- Next: SEC EDGAR CMBS income data; a source for year built and building SF; north county parcel polygons.
+
+---
+
 ## 2026-12-05: Fix stale browser code after deploys (asset versioning)
 
 **What happened**
