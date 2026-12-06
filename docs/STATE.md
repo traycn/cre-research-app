@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (parcel search MVP)
+Last updated: 2026-12-05 (parcel search MVP live)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -8,7 +8,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 ## Current phase
 - Milestone 1 (skeleton): done.
 - Milestone 2 (parcels + verification): in progress; 2 of 26 golden parcels are hand-verified.
-- Milestone 4 (site): first version built for the South Coast; it goes live when merged.
+- Milestone 4 (site): first version **live** for the South Coast (PR #1 merged; deploy run 47600417571).
 - Milestone 3 (Census, Opportunity Zones) and 5 (comps): not started.
 
 ## What exists
@@ -42,6 +42,5 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-1. Check the live site's map and flood lookups after deploy.
-2. Hand-verify more golden parcels (the build gate gets stronger with each).
-3. Milestone 3: Census demographics (key is set) and Opportunity Zone flags (2018 + 2027 lists).
+1. Hand-verify more golden parcels (the build gate gets stronger with each).
+2. Milestone 3: Census demographics (key is set) and Opportunity Zone flags (2018 + 2027 lists).

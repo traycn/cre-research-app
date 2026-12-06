@@ -4,6 +4,18 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Search MVP merged and live
+
+**What changed**
+- Merged PR #1 (`feat/search-mvp`) into `main` after CI (20/20), Verify (30/30) and the full build check all passed.
+- Deploy site run 47600417571: build and deploy succeeded.
+- Live check at https://traycn.github.io/cre-research-app/: 53,512 parcels load. 071-220-016 shows its outline on the map and FEMA Zone X, and the data-quality table is 100% (golden present 18/18). Address search ("411 state") and APN-prefix search ("039-23") work.
+
+**Follow-ups**
+- Hand-verify more golden parcels; milestone 3 (Census, Opportunity Zones).
+
+---
+
 ## 2026-12-05: Parcel search MVP (milestone 4, South Coast)
 
 **What changed**
@@ -18,7 +30,7 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 - Local headless render with sample data: search, card, flags, deep link and quality table work, with no script errors. The map and FEMA lookups can only be checked on the live site.
 
 **Follow-ups**
-- After deploy, check the live map and flood lookups.
+- ~~After deploy, check the live map and flood lookups.~~ Done; see the entry above.
 - Fill in expected values for the remaining golden parcels (the gate grows with them).
 - North county parcel polygons; inline assessor values (needs a source that allows browser requests, or a nightly fetch for selected parcels).
 
