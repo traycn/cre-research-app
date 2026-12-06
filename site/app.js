@@ -199,7 +199,8 @@
         `UW NOI $${num(r.uw_noi)} · appraised $${num(r.appraised_value)}${r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : ""}${r.occupancy_pct != null ? ` · occupancy ${r.occupancy_pct}%` : ""}` +
         (r.uw_egi_per_sf != null ? `<br>Revenue $${num(r.uw_egi_per_sf, 2)}/SF/yr · NOI $${num(r.uw_noi_per_sf, 2)}/SF · value $${num(r.appraised_value_per_sf, 0)}/SF`
           : r.uw_egi_per_unit != null ? `<br>Revenue $${num(r.uw_egi_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}/yr · value $${num(r.appraised_value_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}` : ""),
-        r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.`)),
+        r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.` +
+          ((p0) => p0 ? ` Latest servicer report (${p0.financials_start || "?"} to ${p0.financials_end || "?"}): NOI $${num(p0.noi)}, revenue $${num(p0.revenue)}${p0.occupancy_pct != null ? `, occupancy ${p0.occupancy_pct}%` : ""}.` : "")((r.performance || []).slice(-1)[0]))),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];
     $("c-fields").innerHTML = fields.join("");

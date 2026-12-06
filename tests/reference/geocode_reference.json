@@ -1,0 +1,8 @@
+{
+  "note": "Read 2026-12-05 from the Census Geocoder (onelineaddress, benchmark Public_AR_Current; tracts from vintages Census2010_Current and Current_Current). When the build geocodes one of these addresses, the tracts it assigns from its TIGER polygons must match. Gated.",
+  "records": [
+    {"address": "224 F ST, LOMPOC, CA 93436", "x": -120.455264, "y": 34.641037, "t10": "06083002703", "t20": "06083002703"},
+    {"address": "160 ASH AVE, CARPINTERIA, CA 93013", "x": -119.527615, "y": 34.396205, "t10": "06083001604", "t20": "06083001604"},
+    {"address": "223 TUNNELL ST, SANTA MARIA, CA 93454", "x": -120.433796, "y": 34.957572, "t10": "06083002206", "t20": "06083002206"}
+  ]
+}

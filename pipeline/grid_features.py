@@ -109,6 +109,7 @@ FACT_ROWS = [
     {"key": "land_use", "label": "County land use", "source": "County assessor public parcel layer"},
     {"key": "zoning", "label": "Zoning (City of Santa Barbara)", "source": "City of Santa Barbara parcel master (zoning fields only)"},
     {"key": "flood_zone", "label": "FEMA flood zone", "source": "FEMA National Flood Hazard Layer"},
+    {"key": "major_transit", "label": "Near major transit (City)", "source": "City of Santa Barbara parcel master (majorTransit)"},
     {"key": "oz_2018", "label": "Opportunity Zone, 2018 designation", "source": "CDFI Fund list / IRS Notice 2018-48 (2010 tracts)"},
     {"key": "oz_2027", "label": "Opportunity Zone, 2027-2036 designation", "source": "CDFI Fund list / IRS Notice 2026-67 (2020 tracts)"},
     {"key": "tract_population", "label": "Tract population (ACS)", "source": "Census ACS 5-year, 2020 tract"},

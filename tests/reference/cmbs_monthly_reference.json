@@ -1,0 +1,8 @@
+{
+  "note": "Read 2026-12-06 from Benchmark 2023-B39 ABS-EE filed 2026-11-25 (accession 0001888524-26-021024, exh_102.xml). Gated whenever the build reads that filing (it always does, as a reference).",
+  "accession": "0001888524-26-021024",
+  "property_name": "Courtyard Marriott Goleta",
+  "expected": {"revenue": 9899622.0, "noi": 4713923.12, "operating_expenses": 5185698.88, "occupancy_pct": 86.2,
+               "financials_start": "2026-01-01", "financials_end": "2026-06-30", "valuation": 52500000.0,
+               "balance": 28000000.0, "payment_status_code": "0", "units": 115.0}
+}

@@ -5,12 +5,13 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, city_zoning, cmbs, qoz, sbc_sales, zillow
+from pipeline.sources import acs, census_tracts, city_zoning, cmbs, geocode, gsa_leases, qoz, sbc_sales, zillow
 from tests.test_zillow import ZSession
 from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
 CMBS_HTML = (pathlib.Path(__file__).parent / "fixtures" / "cmbs_annex_sample.html").read_text()
+ABSEE_XML = (pathlib.Path(__file__).parent / "fixtures" / "absee_exh102_sample.xml").read_text()
 
 
 def make_xlsx(tracts, as_numbers=False):
@@ -52,9 +53,10 @@ class FakeSession:
         self.cmbs_on = False
         self.sales_fail = False
         self.zillow_fail = False
+        self.geocode_miss_all = False
         self.zoning_fail = set()   # layer URLs that error
         self.zoning = [
-            {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-"}},
+            {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-", "majorTransit": "Yes"}},
             {"attributes": {"APN": "039-051-022", "zone": "R-MH", "luDesignations": "Medium High Density Residential", "czJurisdiction": "Yes"}},
         ]
         self.aud = [{"attributes": {"APN": "039-051-022", "Zone": "R-MH"}}, {"attributes": {"APN": "039-231-036", "Zone": "C-2"}}]
@@ -62,8 +64,18 @@ class FakeSession:
         self.headers = {}
         self.calls = []
 
-    def post(self, url, data=None, timeout=None, **kw):
+    def post(self, url, data=None, timeout=None, files=None, **kw):
         self.calls.append((url, {"post": True}))
+        if url == geocode.BATCH_URL:
+            # Every address lands inside the fake tract square, except the hand-checked reference addresses.
+            import csv as _csv, io as _io
+            refs = {r["address"] for r in json.loads(b.GEOCODE_REFERENCE.read_text())["records"]}
+            out = []
+            for row in _csv.reader(_io.StringIO(files["addressFile"][1])):
+                k = geocode.key(*row[1:5])
+                out.append(f'"{row[0]}","{k}","No_Match"' if k in refs or self.geocode_miss_all else
+                           f'"{row[0]}","{k}","Match","Exact","{k}","-119.8,34.45","1","L"')
+            r = FakeResp(None, url); r.text = "\n".join(out); return r
         r = FakeResp(None, url); r.text = sales_last_page(); return r
 
     def head(self, url, **kw):
@@ -80,7 +92,7 @@ class FakeSession:
                 if layer in self.zoning_fail:
                     return FakeResp({"error": {"code": 500, "message": "down"}}, url)
                 if url == layer:
-                    names = ["OBJECTID", "APN", "zone", "luDesignations", "czJurisdiction", "ownerName", "mailingAddress1"]
+                    names = ["OBJECTID", "APN", "zone", "luDesignations", "czJurisdiction", "majorTransit", "ownerName", "mailingAddress1"]
                     return FakeResp({"fields": [{"name": n} for n in names]}, url)
                 assert "owner" not in params.get("outFields", "").lower() and params.get("outFields") != "*"
                 rows = self.aud if layer == city_zoning.AUD_LAYER else self.zoning
@@ -100,6 +112,31 @@ class FakeSession:
                      "_source": {"ciks": ["0001979859"], "form": "FWP", "file_date": "2023-06-20",
                                  "display_names": ["Benchmark 2023-B39 Mortgage Trust  (CIK 0001979859)"]}}] if self.cmbs_on else []
             return FakeResp({"hits": {"total": {"value": len(hits)}, "hits": hits}}, url)
+        if url == gsa_leases.DATASET_PAGE:
+            r = FakeResp(None, url)
+            r.text = ('<a href="https://inventory.data.gov/d/r/a/download/2026-5-15-iolp-leases.xlsx">old</a>'
+                      '<a href="https://inventory.data.gov/d/r/b/download/2026-12-4-iolp-leases.xlsx">new</a>'
+                      '<a href="https://inventory.data.gov/d/r/c/download/2026-12-4-iolp-buildings.xlsx">bldg</a>')
+            return r
+        if url == "https://inventory.data.gov/d/r/b/download/2026-12-4-iolp-leases.xlsx":
+            url = "https://example.test/iolp-leases.xlsx"
+        if url == "https://example.test/iolp-leases.xlsx":
+            import io as _io
+            from openpyxl import Workbook
+            wb = Workbook(); ws = wb.active
+            ws.append(["Location Code", "Real Property Asset Name", "Street Address", "City", "State", "Zip Code", "Building Rentable Square Feet",
+                       "Available Square Feet", "Lease Number", "Lease Effective Date", "Lease Expiration Date"])
+            ws.append(["CA1234", "FEDERAL OFFICE", "5320 OVERPASS RD", "GOLETA", "CA", "93111", 12000, 0, "LCA01234", "2021-03-01", "2031-02-28"])
+            ws.append(["CA9999", "OTHER", "1 MAIN ST", "FRESNO", "CA", "93721", 5000, 0, "LCA09999", "2020-01-01", "2030-01-01"])
+            buf = _io.BytesIO(); wb.save(buf)
+            return FakeResp(None, url, content=buf.getvalue())
+        if url.startswith("https://data.sec.gov/submissions/CIK"):
+            return FakeResp({"filings": {"recent": {"accessionNumber": ["0001888524-26-021024", "0001888524-25-000001"],
+                                                    "filingDate": ["2026-11-25", "2025-11-25"], "form": ["ABS-EE", "ABS-EE"]}}}, url)
+        if url.endswith("/index.json"):
+            return FakeResp({"directory": {"item": [{"name": "abs.htm"}, {"name": "exh_102.xml"}]}}, url)
+        if url.endswith("exh_102.xml"):
+            r = FakeResp(None, url); r.text = ABSEE_XML; return r
         if url.startswith("https://www.sec.gov/Archives/"):
             r = FakeResp(None, url); r.text = CMBS_HTML; return r
         if url.startswith("https://api.github.com/repos/"):
@@ -131,6 +168,7 @@ def parcel_feature(apn, situs="1 MAIN ST", sf=1000.0, acreage=0.02, x=-119.8, y=
 def sales_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(sbc_sales, "CACHE", tmp_path_factory.mktemp("sales-cache"))
     monkeypatch.setattr(zillow, "CACHE", tmp_path_factory.mktemp("zillow-cache"))
+    monkeypatch.setattr(geocode, "CACHE", tmp_path_factory.mktemp("geocode") / "geocode.json")
     monkeypatch.setenv("SALES_YEARS", "1")
 
 
@@ -290,7 +328,7 @@ class LiveSession:
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
         self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
-                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]", "data/zillow.json": "{}"}
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]", "data/zillow.json": "{}", "data/leases_gsa.json": "[]"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -435,6 +473,7 @@ def test_build_joins_city_zoning_and_checks_reference(tmp_path, small_page, monk
     by = {p["a"]: p for p in json.loads((tmp_path / "parcels.json").read_text())}
     assert by["039-231-036"]["z"] == "C-G" and by["039-231-036"]["gp"].startswith("Commercial")
     assert by["039-051-022"]["cz"] is True and "cz" not in by["039-231-036"]
+    assert by["039-231-036"]["mt"] is True and "mt" not in by["039-051-022"]
     assert "z" not in by["071-220-016"]
     f = result["quality"]["fields"]["zoning_reference"]
     assert f["compared"] == 3 and f["matched"] == 3
@@ -475,3 +514,74 @@ def test_zoning_out_fields_never_include_owner_fields():
     assert set(m) == {"apn", "zone", "ludesignations", "czjurisdiction"}
     with pytest.raises(RuntimeError):
         city_zoning.out_fields(["OBJECTID", "owner"])
+
+
+def test_build_geocodes_sales_outside_parcel_layer(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    result = b.build(tmp_path, session=s)
+    recs = json.loads((tmp_path / "sales.json").read_text())
+    lompoc = [r for r in recs if r.get("geo") and r["geo"].get("x") is not None]
+    assert lompoc, "non-reference addresses should geocode"
+    g = lompoc[0]["geo"]
+    assert (g["x"], g["y"], g["t20"], g["t10"]) == (-119.8, 34.45, "003001", "003001")
+    assert g["oz_2027"] in (True, False) and g["check_url"].startswith(geocode.ONELINE_URL)
+    ash = next(r for r in recs if r["apn"] == "003-463-007")   # a reference address: fake geocoder misses it
+    assert ash["geo"]["match"] == "No_Match"
+    m = result["meta"]["geocode"]
+    assert m["requested"] >= m["matched"] > 0 and any("160 ASH AVE" in u for u in m["unmatched"])
+    # Second build: everything comes from the cache, no new request.
+    s.calls.clear()
+    b.build(tmp_path, session=s)
+    assert not any(u == geocode.BATCH_URL for u, _ in s.calls)
+
+
+def test_geocode_reference_gate():
+    ok = [{"key": "224 F ST, LOMPOC, CA 93436", "x": -120.455, "y": 34.641, "t10": "002703", "t20": "002703"}]
+    bad = [{**ok[0], "t20": "002704"}]
+    parcels = [{"a": "071-220-016", "s": "5320 OVERPASS RD", "sf": 45207}]
+    assert b.quality_report(parcels, geocoded=ok)["fields"]["geocode_reference"] == {"compared": 1, "matched": 1, "mismatches": [], "match_rate": 1.0}
+    assert any("geocode_reference" in r for r in b.gate_failures(b.quality_report(parcels, geocoded=bad)))
+
+
+def test_build_survives_geocoder_outage(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    orig = s.post
+    def post(url, **kw):
+        if url == geocode.BATCH_URL:
+            return FakeResp(None, url, status=503)
+        return orig(url, **kw)
+    s.post = post
+    result = b.build(tmp_path, session=s)
+    assert any("Census Geocoder unavailable" in w for w in result["meta"]["warnings"])
+
+
+def test_build_attaches_cmbs_monthly_performance(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    monkeypatch.setattr(cmbs, "CACHE", tmp_path / "cache")
+    s = FakeSession([parcel_feature("073-060-031", "401 STORKE RD")], [])
+    s.cmbs_on = True
+    result = b.build(tmp_path, session=s)
+    recs = json.loads((tmp_path / "cmbs.json").read_text())
+    cy = next(r for r in recs if r["property_name"] == "Courtyard Marriott Goleta")
+    perf = cy["performance"]
+    assert len(perf) == 2 and perf[-1]["noi"] == 4713923.12 and perf[-1]["occupancy_pct"] == 86.2
+    assert perf[-1]["financials_months"] == 6 and perf[-1]["source_url"].endswith("exh_102.xml")
+    f = result["quality"]["fields"]["cmbs_monthly_reference"]
+    assert (f["compared"], f["matched"]) == (1, 1)
+    assert result["meta"]["cmbs"]["monthly"]["records_with_performance"] == 1
+    assert "reference" not in result["meta"]["cmbs"]["monthly"]
+
+
+def test_build_collects_gsa_leases(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016", "5320 OVERPASS RD")], [])
+    result = b.build(tmp_path, session=s)
+    leases = json.loads((tmp_path / "leases_gsa.json").read_text())
+    assert [l["city"] for l in leases] == ["Goleta"]
+    l = leases[0]
+    assert l["rsf"] == 12000 and l["apn"] == "071-220-016" and l["parcel"]["sf"] == 1000 and l["rent_per_rsf"] is None
+    m = result["meta"]["gsa_leases"]
+    assert m["records"] == 1 and m["has_annual_rent"] is False and m["with_rent"] == 0
+    assert m["release"] == "2026-12-4-iolp-leases.xlsx"

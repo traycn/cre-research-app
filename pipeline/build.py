@@ -22,7 +22,7 @@ import time
 import requests
 
 from pipeline import drift, linking
-from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning
+from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning, geocode, cmbs_abs, gsa_leases
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -42,6 +42,8 @@ CMBS_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "ref
 SALES_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "sales_reference.json"
 ZILLOW_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "zillow_reference.json"
 ZONING_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "zoning_reference.json"
+GEOCODE_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "geocode_reference.json"
+CMBS_MONTHLY_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "cmbs_monthly_reference.json"
 COUNTY_PREFIX = "06083"
 
 # Short keys keep parcels.json small; meta.json documents them.
@@ -59,6 +61,7 @@ FIELD_KEY = {
     "z": "City of Santa Barbara zoning (City parcels only)",
     "gp": "City General Plan / Local Coastal Plan land-use designation",
     "cz": "In the City's Coastal Zone jurisdiction (true when yes)",
+    "mt": "Near a major transit stop per the City (true when yes)",
 }
 
 
@@ -143,7 +146,9 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
                    cmbs_records: list[dict] | None = None, cmbs_reference: pathlib.Path = CMBS_REFERENCE,
                    sales_data: dict | None = None, sales_reference: pathlib.Path = SALES_REFERENCE,
                    zillow_data: dict | None = None, zillow_reference: pathlib.Path = ZILLOW_REFERENCE,
-                   zoning_data: dict | None = None, zoning_reference: pathlib.Path = ZONING_REFERENCE) -> dict:
+                   zoning_data: dict | None = None, zoning_reference: pathlib.Path = ZONING_REFERENCE,
+                   geocoded: list[dict] | None = None, geocode_reference: pathlib.Path = GEOCODE_REFERENCE,
+                   cmbs_monthly: dict | None = None, cmbs_monthly_reference: pathlib.Path = CMBS_MONTHLY_REFERENCE) -> dict:
     """Score the build against hand-verified golden parcels, field by field."""
     by_apn = {p["a"]: p for p in parcels}
     with golden_path.open(newline="", encoding="utf-8") as f:
@@ -151,7 +156,7 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
 
     fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
               ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists",
-               "cmbs_reference", "sales_reference", "zillow_reference", "zoning_reference")}
+               "cmbs_reference", "sales_reference", "zillow_reference", "zoning_reference", "geocode_reference", "cmbs_monthly_reference")}
 
     def score(field, apn, ok, got=None, expected=None):
         fields[field]["compared"] += 1
@@ -239,6 +244,28 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
                 continue
             got = {"z": p.get("z"), "gp": p.get("gp")}
             score("zoning_reference", exp["apn"], got == {"z": exp["z"], "gp": exp["gp"]}, got, {"z": exp["z"], "gp": exp["gp"]})
+
+    # Geocoded records at hand-checked addresses must land in the tracts the Census Geocoder reports.
+    if geocoded:
+        ref = json.loads(geocode_reference.read_text(encoding="utf-8"))
+        by_key = {g["key"]: g for g in geocoded if g.get("x") is not None}
+        for exp in ref["records"]:
+            g = by_key.get(exp["address"])
+            if g is None:
+                continue
+            got = {k: (COUNTY_PREFIX + g[k]) if g.get(k) else None for k in ("t10", "t20")}
+            score("geocode_reference", exp["address"], got == {"t10": exp["t10"], "t20": exp["t20"]}, got,
+                  {"t10": exp["t10"], "t20": exp["t20"]})
+
+    # The monthly CMBS parser must reproduce values hand-read from a known ABS-EE filing.
+    if cmbs_monthly is not None:
+        ref = json.loads(cmbs_monthly_reference.read_text(encoding="utf-8"))
+        got = cmbs_monthly.get("reference")
+        if got and got.get("accession") == ref["accession"] and got.get("property_name") == ref["property_name"]:
+            sub = {k: got.get(k) for k in ref["expected"]}
+            score("cmbs_monthly_reference", ref["property_name"], sub == ref["expected"], sub, ref["expected"])
+        elif cmbs_monthly.get("reference_expected"):
+            score("cmbs_monthly_reference", ref["property_name"], False, None, ref["expected"])
 
     for v in fields.values():
         v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
@@ -376,6 +403,14 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         before = len(cmbs_data["records"])
         cmbs_data["records"] = cmbs.dedupe(cmbs_data["records"])
         cmbs_data["duplicates_merged"] = before - len(cmbs_data["records"])
+    cmbs_monthly = None
+    if cmbs_data and cmbs_data["records"]:
+        try:
+            cmbs_monthly = cmbs_abs.attach(session, cmbs_data["records"])
+            for e in cmbs_monthly["errors"][:5]:
+                warnings.append(f"CMBS monthly data: {e}")
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"CMBS monthly data unavailable: {exc}")
     for r in (cmbs_data or {}).get("records", []):
         r["id"] = cmbs.record_id(r)
         key = cmbs.address_key(r.get("address"))
@@ -384,9 +419,61 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         r["apn"] = apns[0] if len(apns) == 1 else None
         r["apn_candidates"] = apns if len(apns) > 1 else []
     sales_records = (sales_data or {}).get("records", [])
+
+    # Federal leases (GSA IOLP) in the county (optional; D-27).
+    gsa = None
+    try:
+        gsa = gsa_leases.collect(session)
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"GSA lease inventory unavailable: {exc}")
+    for i, r in enumerate((gsa or {}).get("records", [])):
+        r["id"] = f"gsa-{r.get('lease_number') or r.get('location_code') or i}"
+        apns = by_situs.get(cmbs.address_key(r.get("address")) or "", [])
+        r["apn"] = apns[0] if len(apns) == 1 else None
+        p = by_apn.get(r["apn"]) if r["apn"] else None
+        r["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20", "z")}
+
+    # Coordinates, tracts and OZ status for records outside the South Coast parcel layer (D-24; optional).
+    need = []
+    for r in sales_records:
+        if not r.get("parcel") and r.get("address"):
+            need.append((r, (r["address"], *geocode.split_city_line(r.get("city_line")))))
+    for r in (cmbs_data or {}).get("records", []):
+        street = cmbs.address_key(r.get("address"))
+        if not r.get("apn") and street:
+            need.append((r, (street, r.get("city") or "", "CA", str(r.get("zip") or "")[:5])))
+    for r in (gsa or {}).get("records", []):
+        if not r.get("parcel") and r.get("address"):
+            need.append((r, (r["address"], r.get("city") or "", "CA", r.get("zip") or "")))
+    geocoded, geo_stats = [], None
+    if need:
+        try:
+            res = geocode.geocode(session, [a for _, a in need])
+            oz_sets = {k: set(v["tracts"]) for k, v in oz_lists.items()}
+            for r, a in need:
+                k = geocode.key(*a)
+                g = res.get(k, {})
+                if "x" not in g:
+                    r["geo"] = {"match": g.get("match", "No_Match"), "key": k}
+                    continue
+                full10 = census_tracts.assign_tract(g["x"], g["y"], tracts["2010"]["tracts"])
+                full20 = census_tracts.assign_tract(g["x"], g["y"], tracts["2020"]["tracts"])
+                t10 = full10[len(COUNTY_PREFIX):] if full10 else None   # same 6-digit form as parcels
+                t20 = full20[len(COUNTY_PREFIX):] if full20 else None
+                r["geo"] = {"key": k, "x": g["x"], "y": g["y"], "match": g["match"], "matched_address": g["matched_address"],
+                            "t10": t10, "t20": t20, "oz_2018": full10 in oz_sets.get("2018", set()) if full10 else None,
+                            "oz_2027": full20 in oz_sets.get("2027", set()) if full20 else None,
+                            "source": "US Census Geocoder (" + geocode.BENCHMARK + ")", "check_url": geocode.oneline_url(*a)}
+                geocoded.append(r["geo"])
+            geo_stats = {"requested": len(need), "matched": len(geocoded),
+                         "unmatched": [r["geo"]["key"] for r, _ in need if r.get("geo") and "x" not in r["geo"]][:25],
+                         "source": geocode.BATCH_URL}
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"Census Geocoder unavailable: {exc}")
     repeat_links = linking.link_repeat_sales(sales_records)
     loan_links = linking.link_sales_cmbs(sales_records, (cmbs_data or {}).get("records", []))
     (out_dir / "sales.json").write_text(json.dumps(sales_records, separators=(",", ":")), encoding="utf-8")
+    (out_dir / "leases_gsa.json").write_text(json.dumps((gsa or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
     (out_dir / "cmbs.json").write_text(json.dumps((cmbs_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
 
     parcels.sort(key=lambda p: p["a"])
@@ -416,6 +503,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "records": len(cmbs_data["records"]), "filings_searched": cmbs_data["filings_searched"],
             "matched_to_parcel": sum(1 for r in cmbs_data["records"] if r.get("apn")),
             "duplicates_merged": cmbs_data.get("duplicates_merged", 0),
+            "monthly": None if cmbs_monthly is None else {k: v for k, v in cmbs_monthly.items() if k != "reference"},
             "queries": cmbs_data["queries"], "retrieved_at": cmbs_data["retrieved_at"],
             "source": "SEC EDGAR full-text search, CMBS Annex A-1 (FWP/424B2/424B5/424H)",
             "note": "UW NOI / appraised value is lender underwriting at securitization, not a sale cap rate."},
@@ -425,6 +513,12 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "matched_to_parcels": sum(1 for p in parcels if p.get("z")),
             "cross_check": zoning_check,
             "note": "City of Santa Barbara only. Unincorporated county zoning isn't published as a public data service."},
+        "geocode": geo_stats,
+        "gsa_leases": None if gsa is None else {
+            "source": gsa["source_url"], "release": gsa["release"], "retrieved_at": gsa["retrieved_at"],
+            "records": len(gsa["records"]), "with_rent": sum(1 for r in gsa["records"] if r.get("rent_per_rsf")),
+            "has_annual_rent": gsa["has_annual_rent"], "columns_found": gsa["columns_found"],
+            "note": "Federal leases administered by GSA. Rent per RSF appears only if the release includes an annual rent column."},
         "sales": None if sales_data is None else {
             "records": len(sales_data["records"]),
             "arms_length": sum(1 for r in sales_data["records"] if r["arms_length"]),
@@ -458,7 +552,8 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     quality = quality_report(parcels, oz_lists=oz_lists, cmbs_records=(cmbs_data or {}).get("records"),
-                             sales_data=sales_data, zillow_data=zillow_data, zoning_data=zoning_data)
+                             sales_data=sales_data, zillow_data=zillow_data, zoning_data=zoning_data,
+                             geocoded=geocoded, cmbs_monthly=cmbs_monthly)
     quality["acs"] = acs_check(parcels, acs_data)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}
@@ -487,7 +582,7 @@ def acs_check(parcels: list[dict], acs_data: dict | None) -> dict | None:
 # Fields that must match every hand-verified golden parcel before a build may publish.
 # land_use is reported but not gated: its layer is optional and can be down.
 GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists", "cmbs_reference",
-                "sales_reference", "zoning_reference")
+                "sales_reference", "zoning_reference", "geocode_reference", "cmbs_monthly_reference")
 
 
 def gate_failures(quality: dict) -> list[str]:

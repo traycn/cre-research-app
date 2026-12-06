@@ -4,6 +4,54 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Visual check after deploy; 22 more hand-verified golden parcels (PR F)
+
+**What changed**
+- New `pipeline/visualcheck.py` and a `visual-check` job in `pages.yml` (D-28): headless Chromium on the live site checks the card, the data-quality panel, all Comps tables (alignment, label cells), the grid sample ($17.50), subject facts and Suggest comps, plus JS errors and script version. Run locally against a tiny fake build, it correctly flagged the expected problems (missing golden parcels, too few rows).
+- `tests/golden_parcels.csv`: 24 of 26 verified (was 2), each against the assessor detail page, and South Coast ones also against the GIS layer and FEMA. 073-150-002 and 155-170-065 are left unverified with reasons. Live verification tests grow accordingly.
+- Tests: 144 offline; 94 live checks collected.
+
+---
+
+## 2026-12-06: Federal leases from GSA IOLP (PR E)
+
+**What changed**
+- New `pipeline/sources/gsa_leases.py` (D-27): newest IOLP leases spreadsheet found from the data.gov dataset page (the old CKAN API returns 404, found in the first real build), parsed with openpyxl, filtered to county places, matched to parcels or geocoded. Writes `site/data/leases_gsa.json` and `meta.gsa_leases` (counts, columns found, whether annual rent exists). Live-check covers the file.
+- Site: a "Federal leases (GSA)" table on the Comps page; GSA rent per RSF joins the office lease-rate median when published; federal leases appear in grid suggestions and can be loaded.
+- Finding: IOLP's documented lease fields have no annual rent. The first real build will confirm the current release's columns.
+- Tests: 144 offline (county filter, dates, rent column present or absent, header change, build integration). Headless Chrome: table, status line, suggestion and load work with no page errors.
+
+---
+
+## 2026-12-06: CMBS monthly servicer data from ABS-EE (PR D)
+
+**What changed**
+- New `pipeline/sources/cmbs_abs.py` (D-26): ABS-EE discovery through the SEC submissions API, yearly snapshots (latest, −12, −24, −36 months), Exhibit 102 parsing (namespace-agnostic), county filter, record matching and per-accession cache. `meta.cmbs.monthly` holds stats; `cmbs_monthly_reference` is gated.
+- `cmbs.py`: 8 more FTS queries by county city; city fallback when the annex has no county column.
+- Site: the CMBS table gains a "Latest servicer report" column (NOI, revenue, occupancy, period and length, loan balance and status, NOI trend by reporting period, ABS-EE link). The card and grid show the latest servicer figures.
+- Finding: Courtyard Marriott Goleta's 2026-11 ABS-EE reports NOI $4,713,923 on revenue $9,899,622 for Jan–Jun 2026 (6 months), physical occupancy 86.2%, loan balance $28.0M, current.
+- Tests: 140 offline (exhibit parsing against hand-read values, snapshot picking, matching, city fallback, build attach and reference gate). Headless Chrome: CMBS table aligned, servicer cell and card line render, no page errors.
+
+---
+
+## 2026-12-06: Suggested comps, auto-filled rows and hints in the grid (PR C)
+
+**What changed**
+- Grid: a **Suggest comps** button (ranked candidates with distance, date and figure; "Add" loads one); auto-filled retail trade area income from ACS; a "Near major transit (City)" fact row; and a hints panel (Zillow-based time adjustment for dated lease comps, county repeat-sale appreciation for sale records, and a list of auto-filled cells) that never changes the math (D-25).
+- The zoning adapter also reads the City's `majorTransit` flag (non-personal; parcels gain `mt`). The column-loading code became one `applyPick` function, used by both the picker and the suggestions.
+- Tests: 135 offline (transit flag through the build). Headless Chrome against a local build: suggestions rank the lease first and exclude the subject's own sale; adding it fills name and base rent; the ZORI hint computes the $ adjustment; the retail subject auto-fills trade area income; no page errors.
+
+---
+
+## 2026-12-06: North county facts via the Census Geocoder (PR B)
+
+**What changed**
+- New `pipeline/sources/geocode.py` (batch geocoder, cache, miss retry). The build geocodes sales and CMBS records with no South Coast parcel, then assigns 2010/2020 tracts and OZ status from the TIGER polygons (D-24). `meta.geocode` holds the counts; `geocode_reference` is gated (3 hand-checked addresses).
+- Site: the sales and CMBS tables show tract and an "OZ 2027" flag for every record (marked "geocoded" when from the geocoder). The grid gives geocoded records address, tracts, OZ, ACS, distance and a live flood check instead of "not in parcel data".
+- Tests: 135 offline (city-line parsing, batch CSV parsing, cache and 90-day miss retry, build geocoding with cache reuse, reference gate, outage). Headless Chrome: a geocoded record in the grid shows tract, OZ, ACS and distance, with no page errors.
+
+---
+
 ## 2026-12-06: 10-year sales, record linking, drift checks (PR A of the owner-approved plan)
 
 **Context.** The owner asked for everything I can do without them, done in sequence: (A) 10-year sales, record linking, drift checks; (B) north county facts via the Census geocoder; (C) suggested comps, auto-filled grid rows, adjustment hints; (D) CMBS monthly loan data; (E) government lease records; (F) a visual check after deploy and more golden parcels.

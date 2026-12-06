@@ -32,9 +32,10 @@
   let compsDb = [];
   const compsLoad = loadJson("data/comps.json").then((c) => { compsDb = c; }).catch(() => { compsDb = []; });
   // County recorded sales and CMBS loan records: facts for a column, never rents.
-  let salesDb = [], cmbsDb = [];
-  const recordsLoad = Promise.all([loadJson("data/sales.json").catch(() => []), loadJson("data/cmbs.json").catch(() => [])])
-    .then(([s, c]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; });
+  let salesDb = [], cmbsDb = [], zillow = null, gsaDb = [];
+  const recordsLoad = Promise.all([loadJson("data/sales.json").catch(() => []), loadJson("data/cmbs.json").catch(() => []),
+    loadJson("data/zillow.json").catch(() => null), loadJson("data/leases_gsa.json").catch(() => [])])
+    .then(([s, c, z, g]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; zillow = z && z.regions ? z : null; gsaDb = Array.isArray(g) ? g : []; });
   const CMBS_TYPE = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i };
   const n0 = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
   function saleText(r) {
@@ -48,6 +49,8 @@
     if (r.occupancy_pct != null) bits.push(`occupancy ${r.occupancy_pct}%`);
     if (r.year_built) bits.push(`built ${r.year_built}`);
     if (r.units) bits.push(`${n0(r.units)} ${r.unit_of_measure || ""}`.trim());
+    const L = (r.performance || []).slice(-1)[0];
+    if (L && L.noi != null) bits.push(`latest servicer NOI $${n0(L.noi)} for ${L.financials_start || "?"} to ${L.financials_end || "?"}${L.occupancy_pct != null ? `, occupancy ${L.occupancy_pct}%` : ""}`);
     return bits.join(" · ") + (r.filed ? ` (filed ${r.filed})` : "");
   }
   function recordsFor(col) {
@@ -55,6 +58,10 @@
     const addSale = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: saleText(r), url: r.assessor_url, note: "county, transfer-tax price" }); } };
     const addCmbs = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: cmbsText(r), url: r.source_url, note: "lender underwriting, not a sale" }); } };
     const ref = col.record_ref;
+    if (ref && ref.kind === "gsa") {
+      const r = gsaDb.find((x) => x.id === ref.id);
+      if (r) out.push({ text: `Federal lease ${r.lease_number || ""}: ${n0(r.rsf)} RSF, ${r.effective || "?"} to ${r.expiration || "?"}${r.rent_per_rsf ? `, $${r.rent_per_rsf}/RSF/yr` : ", rent not published"}`, url: ref.url, note: "GSA IOLP" });
+    }
     if (ref && ref.kind === "sale") addSale(salesDb.find((r) => r.id === ref.id));
     if (ref && ref.kind === "cmbs") addCmbs(cmbsDb.find((r) => r.id === ref.id));
     const apn = normApn(col.apn);
@@ -106,6 +113,8 @@
     return {
       address: [p.s, p.c].filter(Boolean).join(", "),
       lot_sf: p.sf ?? null, acreage: p.ac ?? null, land_use: p.lu ?? null, x: p.x, y: p.y,
+      major_transit: p.z ? (p.mt ? "Yes" : "No") : null,
+      zip: (String(p.c || "").match(/\b(9\d{4})\s*$/) || [])[1] || null,
       zoning: p.z ? `${p.z}${p.gp ? " (" + p.gp + ")" : ""}${p.cz ? ", Coastal Zone" : ""}` : null,
       ...ozFacts(p),
       ...acsFacts(p),
@@ -117,12 +126,34 @@
       },
     };
   }
-  async function linkParcel(col) {
+  // Facts for a record outside the South Coast parcel layer, from its Census-geocoded point (D-24).
+  function geoFacts(rec) {
+    const g = rec.geo;
+    const p = { t10: g.t10, t20: g.t20 };
+    return {
+      geocoded: true,
+      address: `${g.matched_address} (geocoded)`, lot_sf: null, acreage: rec.acreage ?? null, land_use: null, x: g.x, y: g.y,
+      ...ozFacts(p), ...acsFacts(p),
+      retrieved_at: parcelMeta ? parcelMeta.generated_at : null,
+      sources: { assessor: rec.assessor_url || null, geocoder: g.check_url },
+    };
+  }
+  function geoRecordFor(apn) {
+    return salesDb.find((r) => r.apn === apn && r.geo && r.geo.x != null) || cmbsDb.find((r) => r.apn === apn && r.geo && r.geo.x != null) || null;
+  }
+  async function linkParcel(col, rec) {
     await loadParcels();
     const apn = normApn(col.apn);
-    if (!apn) { delete col.facts; return; }
-    col.apn = apn;
-    col.facts = factsFor(apn);
+    if (!apn && !(rec && rec.geo && rec.geo.x != null)) { delete col.facts; return; }
+    if (apn) col.apn = apn;
+    col.facts = apn ? factsFor(apn) : { not_found: true, sources: {} };
+    if (col.facts.not_found) {
+      const g = rec && rec.geo && rec.geo.x != null ? rec : apn ? geoRecordFor(apn) : null;
+      if (g) col.facts = geoFacts(g);
+    }
+    await floodFor(col);
+  }
+  async function floodFor(col) {
     if (!col.facts.not_found && col.facts.x != null) {
       const url = `${FEMA_LAYER}?${qs({ geometry: JSON.stringify({ x: col.facts.x, y: col.facts.y, spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "false", f: "json" })}`;
       col.facts.sources.flood = url;
@@ -132,6 +163,17 @@
         col.facts.flood_zone = a ? `Zone ${a.FLD_ZONE}${a.SFHA_TF === "T" ? " (special flood hazard area)" : ""}` : "Not mapped";
         col.facts.flood_checked_at = new Date().toISOString().slice(0, 10);
       } catch (e) { col.facts.flood_zone = null; col.facts.flood_failed = true; }
+    }
+  }
+  // Objective feature rows that public data can fill when empty (D-25): retail trade-area income from ACS.
+  function autofill(col) {
+    const f = col.facts || {};
+    const rows = E.rowsFor(grid).map((r) => r.key);
+    col.autofilled = col.autofilled || {};
+    if (rows.includes("trade_area_income") && f.tract_income != null) {
+      col.features = col.features || {};
+      const cell = col.features.trade_area_income = col.features.trade_area_income || {};
+      if (cell.value == null || col.autofilled.trade_area_income) { cell.value = f.tract_income; col.autofilled.trade_area_income = "ACS tract median household income"; }
     }
   }
   function updateDistances() {
@@ -261,13 +303,15 @@
       set("records", recHtml || `<span class="muted">none found</span>`);
       if (f.not_found) {
         set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
-        ["lot_sf", "acreage", "land_use", "zoning", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
+        ["lot_sf", "acreage", "land_use", "zoning", "major_transit", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
         return;
       }
       set("address", `${esc(f.address || "")}${link(S.assessor, "assessor")}`);
       set("lot_sf", f.lot_sf != null ? `${Number(f.lot_sf).toLocaleString("en-US")}${link(S.gis)}` : "");
       set("acreage", f.acreage ? `${f.acreage}${link(S.gis)}` : `<span class="muted">not recorded</span>`);
+      set("major_transit", f.major_transit ? esc(f.major_transit) : `<span class="muted">${f.geocoded ? "" : "outside City data"}</span>`);
       set("zoning", f.zoning ? esc(f.zoning) : `<span class="muted">outside City zoning data</span>`);
+      if (f.geocoded) set("lot_sf", `<span class="muted">no parcel outline in the county GIS layer</span>`);
       set("land_use", f.land_use ? `${esc(f.land_use)}${link(S.land_use)}` : `<span class="muted">none on record</span>`);
       set("flood_zone", f.flood_zone ? `${esc(f.flood_zone)}${link(S.flood)}` : f.flood_failed ? `<span class="muted">lookup failed</span>${link(S.flood, "try source")}` : `<span class="muted">${f.x != null ? "checking…" : ""}</span>`);
       set("oz_2018", f.oz_2018 ? `${esc(f.oz_2018)}${link(f.oz_2018_source, "IRS notice")}` : "");
@@ -294,6 +338,7 @@
       $("tot-" + i).textContent = adjFmt(c.total_adjustments);
       $("adjr-" + i).textContent = money(c.adjusted_effective_rent);
     });
+    hints(res);
     const m = res.market_rent;
     $("avg-cell").textContent = m ? money(m.average) : "";
     $("k-avg").textContent = m ? money(m.average) : "—";
@@ -315,20 +360,22 @@
     return res;
   }
 
-  // ---------- editing ----------
-  function target(ci) { return ci === "s" ? grid.subject : grid.comps[Number(ci)]; }
-  $("grid").addEventListener("input", (ev) => {
-    const el = ev.target; const ci = el.dataset.ci;
-    if (ci === undefined) return;
-    const t = target(ci);
-    const raw = el.value;
-    if (el.dataset.f === "name") t.name = raw;
-    else if (el.dataset.f === "rated_by" || el.dataset.f === "rated_on") { if (raw === "") delete t[el.dataset.f]; else t[el.dataset.f] = raw; }
-    else if (el.dataset.f === "comp_ref") {
+  // Load a submitted comp (with rent) or a sale/CMBS record (facts only) into column t.
+  function applyPick(t, raw) {
       const [kind, id] = raw.includes(":") ? [raw.slice(0, raw.indexOf(":")), raw.slice(raw.indexOf(":") + 1)] : ["comp", raw];
+      if (kind === "gsa") {
+        const r = gsaDb.find((x) => x.id === id);
+        if (!r) { delete t.record_ref; saveDraft(); render(); return Promise.resolve(); }
+        delete t.comp_ref;
+        t.name = r.name ? `${r.name} (${r.address})` : r.address;
+        t.record_ref = { kind, id, url: (parcelMeta && parcelMeta.gsa_leases && parcelMeta.gsa_leases.source) || null, prefilled: [] };
+        if (r.rent_per_rsf) { t.rent = { base: r.rent_per_rsf }; t.record_ref.prefilled.push("base rent (GSA annual rent ÷ RSF; federal leases are usually full service)"); }
+        if (r.apn) t.apn = r.apn; else delete t.apn;
+        return linkParcel(t, r).then(() => { autofill(t); updateDistances(); saveDraft(); render(); });
+      }
       if (kind === "sale" || kind === "cmbs") {
         const r = (kind === "sale" ? salesDb : cmbsDb).find((x) => x.id === id);
-        if (!r) { delete t.record_ref; saveDraft(); render(); return; }
+        if (!r) { delete t.record_ref; saveDraft(); render(); return Promise.resolve(); }
         delete t.comp_ref;
         t.name = kind === "sale" ? r.address : r.property_name || r.address || t.name;
         t.record_ref = { kind, id, url: kind === "sale" ? r.assessor_url : r.source_url, prefilled: [] };
@@ -338,25 +385,127 @@
           t.features.age = { ...(t.features.age || {}), value: new Date().getFullYear() - yb };
           t.record_ref.prefilled.push("age");
         }
-        if (r.apn) { t.apn = r.apn; linkParcel(t).then(() => { updateDistances(); saveDraft(); render(); }); return; }
-        delete t.apn; delete t.facts; saveDraft(); render(); return;
+        if (r.apn || (r.geo && r.geo.x != null)) {
+          if (r.apn) t.apn = r.apn; else delete t.apn;
+          return linkParcel(t, r).then(() => { autofill(t); updateDistances(); saveDraft(); render(); });
+        }
+        delete t.apn; delete t.facts; saveDraft(); render(); return Promise.resolve();
       }
       delete t.record_ref;
       const x = compsDb.find((c) => String(c.id) === id);
-      if (!x) { delete t.comp_ref; saveDraft(); render(); return; }
+      if (!x) { delete t.comp_ref; saveDraft(); render(); return Promise.resolve(); }
       const r = x.rent || {};
       t.name = x.address || t.name;
       t.comp_ref = { id: x.id, url: x.url, status: x.status, verified: x.verified, date: x.date, lease_type: r.lease_type || null };
       t.rent = {};
       ["base", "concessions", "pass_throughs", "tenant_improvements"].forEach((k) => { if (r[k] != null) t.rent[k] = r[k]; });
       if (x.apn) t.apn = x.apn;
-      linkParcel(t).then(() => { updateDistances(); saveDraft(); render(); });
-      return;
+      return linkParcel(t).then(() => { autofill(t); updateDistances(); saveDraft(); render(); });
+      }
+
+  // ---------- suggested comps (D-25) ----------
+  const TYPE_RX = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i };
+  function pointOf(rec) {
+    const p = rec.parcel || (rec.apn && parcels && parcels.get(rec.apn));
+    if (p && p.x != null) return { x: p.x, y: p.y, sf: p.sf };
+    if (rec.geo && rec.geo.x != null) return { x: rec.geo.x, y: rec.geo.y, sf: null };
+    return null;
+  }
+  function candidates() {
+    const s = grid.subject.facts;
+    if (!s || s.x == null) return null;
+    const ptype = grid.property_type, now = Date.now(), out = [];
+    const add = (value, label, kind, rec, date, priceText, size) => {
+      const pt = pointOf(rec); if (!pt) return;
+      const d = miles(s, pt); if (d == null) return;
+      const years = date ? (now - Date.parse(date)) / 3.156e10 : 3;
+      const sizeTerm = size && s.lot_sf ? Math.abs(Math.log(size / s.lot_sf)) : 0.5;
+      const score = d + 0.4 * Math.max(0, years) + 1.5 * sizeTerm;
+      out.push({ value, label, kind, d, date, priceText, score, rec });
+    };
+    compsDb.filter((c) => !ptype || c.property_type === ptype).forEach((c) =>
+      add("comp:" + c.id, `#${c.id} ${c.address}`, c.comp_type === "lease" ? "lease" : "sale comp", c, c.date,
+        c.rent && c.rent.base != null ? `$${c.rent.base}` : c.sale_price ? "$" + n0(c.sale_price) : "", c.building_sf || (c.parcel && c.parcel.sf)));
+    salesDb.filter((r) => r.arms_length && (!ptype || r.property_type === ptype)).forEach((r) =>
+      add("sale:" + r.id, `${r.address}, ${r.city_line.split(",")[0]}`, "recorded sale", r, r.sale_date, r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "", (r.parcel && r.parcel.sf) || r.land_sf_from_acreage));
+    if (!ptype || ptype === "office") gsaDb.forEach((r) =>
+      add("gsa:" + r.id, `${r.name || "Federal lease"}, ${r.address}, ${r.city}`, r.rent_per_rsf ? "lease" : "federal lease", r, r.effective,
+        r.rent_per_rsf ? `$${r.rent_per_rsf}/RSF` : `${n0(r.rsf)} RSF`, r.rsf));
+    cmbsDb.filter((r) => !ptype || !TYPE_RX[ptype] || TYPE_RX[ptype].test(r.property_type || "")).forEach((r) =>
+      add("cmbs:" + r.id, `${r.property_name}, ${r.city || ""}`, "CMBS loan", r, r.filed, r.uw_egi_per_sf != null ? `$${r.uw_egi_per_sf}/SF rev` : "", null));
+    const taken = new Set(grid.comps.map((c) => c.comp_ref ? "comp:" + c.comp_ref.id : c.record_ref ? c.record_ref.kind + ":" + c.record_ref.id : ""));
+    const subjApn = normApn(grid.subject.apn);
+    return out.filter((c) => !taken.has(c.value) && !(subjApn && c.rec.apn === subjApn))
+      .sort((a, b) => (a.kind === "lease" ? 0 : 1) - (b.kind === "lease" ? 0 : 1) || a.score - b.score).slice(0, 12);
+  }
+  function renderSuggest() {
+    const box = $("suggest");
+    const list = candidates();
+    if (list === null) { box.hidden = false; box.innerHTML = `<strong>Suggest comps:</strong> enter the subject's APN first (it needs a location).`; return; }
+    box.hidden = false;
+    box.innerHTML = `<strong>Suggested comps for the subject</strong> <span class="muted">(ranked by distance, recency and size; submitted leases first because only they carry rent)</span>` +
+      (list.length ? `<table class="cgrid ctable"><tr><th>Kind</th><th>Property</th><th>Date</th><th>Figure</th><th>Distance (mi)</th><th></th></tr>` +
+        list.map((c, i) => `<tr><td class="label">${esc(c.kind)}</td><td class="label">${esc(c.label)}</td><td class="label date">${esc(c.date || "")}</td><td class="num">${esc(c.priceText)}</td><td class="num">${c.d.toFixed(2)}</td><td><button type="button" data-sg="${i}">Add</button></td></tr>`).join("") + `</table>`
+        : `<div class="muted">No candidates of this property type with a location yet.</div>`) +
+      `<div class="small muted">Sales and loan records add facts only; the market-rent math still needs each comp's rent.</div>`;
+    box.querySelectorAll("button[data-sg]").forEach((b) => b.addEventListener("click", () => {
+      const c = list[Number(b.dataset.sg)];
+      let ci = grid.comps.findIndex((x) => !x.comp_ref && !x.record_ref && !x.apn && /^Comparable \d+$/.test(x.name || "") && !Object.keys(x.rent || {}).length);
+      if (ci < 0) { grid.comps.push({ name: `Comparable ${grid.comps.length + 1}`, rent: {}, features: {} }); ci = grid.comps.length - 1; }
+      applyPick(grid.comps[ci], c.value).then(() => renderSuggest());
+    }));
+  }
+
+  // ---------- hints (D-25): shown, never applied ----------
+  function zoriAt(zip, month) {
+    const R = zillow && zillow.regions; if (!R) return null;
+    for (const [reg, where] of [[R.zip && R.zip[zip], "ZIP " + zip], [Object.values(R.county || {})[0], "county"]]) {
+      const s = reg && reg.zori_all && reg.zori_all.series; if (!s || !s.length) continue;
+      const m = new Map(s); const at = m.get(month); const last = s[s.length - 1];
+      if (at) return { at, last: last[1], lastMonth: last[0], where };
     }
+    return null;
+  }
+  function hints(res) {
+    const out = [];
+    grid.comps.forEach((c, i) => {
+      const name = c.name || `Comparable ${i + 1}`;
+      const eff = res.comps[i] && res.comps[i].effective && res.comps[i].effective.used;
+      if (c.comp_ref && c.comp_ref.date && eff != null) {
+        const z = zoriAt((c.facts && c.facts.zip) || "", String(c.comp_ref.date).slice(0, 7));
+        if (z && z.at) {
+          const pct = (z.last / z.at - 1) * 100;
+          out.push(`<strong>${esc(name)}:</strong> Zillow's rent index (ZORI, ${esc(z.where)}) changed ${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% from ${esc(String(c.comp_ref.date).slice(0, 7))} to ${esc(z.lastMonth)}. A time adjustment of about ${pct >= 0 ? "+" : "−"}$${Math.abs(eff * pct / 100).toFixed(2)} would bring this comp's effective rent to today.`);
+        }
+      }
+      if (c.record_ref && c.record_ref.kind === "sale") {
+        const r = salesDb.find((x) => x.id === c.record_ref.id);
+        const rates = salesDb.filter((x) => x.prior_sale && x.prior_sale.annualized_pct != null && x.property_type === (r && r.property_type)).map((x) => x.prior_sale.annualized_pct).sort((a, b) => a - b);
+        if (r && rates.length >= 5) {
+          const med = rates[rates.length >> 1];
+          out.push(`<strong>${esc(name)}:</strong> recorded sale on ${esc(r.sale_date)}. County repeat sales of ${esc(r.property_type)} property rose a median ${med > 0 ? "+" : ""}${med}%/yr (n=${rates.length}); use that to time-adjust its price.`);
+        }
+      }
+      if (c.autofilled && Object.keys(c.autofilled).length) out.push(`<strong>${esc(name)}:</strong> auto-filled ${Object.entries(c.autofilled).map(([k, v]) => `${k.replace(/_/g, " ")} (${v})`).join(", ")}.`);
+    });
+    if (grid.subject.autofilled && Object.keys(grid.subject.autofilled).length) out.push(`<strong>Subject:</strong> auto-filled ${Object.entries(grid.subject.autofilled).map(([k, v]) => `${k.replace(/_/g, " ")} (${v})`).join(", ")}.`);
+    $("hints").innerHTML = out.length ? `<div class="issue ok"><strong>Hints (not applied to the math):</strong></div>` + out.map((h) => `<div class="issue">${h}</div>`).join("") : "";
+  }
+
+  // ---------- editing ----------
+  function target(ci) { return ci === "s" ? grid.subject : grid.comps[Number(ci)]; }
+  $("grid").addEventListener("input", (ev) => {
+    const el = ev.target; const ci = el.dataset.ci;
+    if (ci === undefined) return;
+    const t = target(ci);
+    const raw = el.value;
+    if (el.dataset.f === "name") t.name = raw;
+    else if (el.dataset.f === "rated_by" || el.dataset.f === "rated_on") { if (raw === "") delete t[el.dataset.f]; else t[el.dataset.f] = raw; }
+    else if (el.dataset.f === "comp_ref") { applyPick(t, raw); return; }
     else if (el.dataset.f === "apn") {
       t.apn = raw.trim();
       if (!normApn(t.apn)) { delete t.facts; saveDraft(); refresh(); return; }
-      linkParcel(t).then(() => { updateDistances(); if (ci === "s" || t.facts) saveDraft(); refresh(); });
+      linkParcel(t).then(() => { autofill(t); updateDistances(); if (ci === "s" || t.facts) saveDraft(); render(); });
       return;
     }
     else if (el.dataset.r) { t.rent = t.rent || {}; if (raw === "") delete t.rent[el.dataset.r]; else t.rent[el.dataset.r] = Number(raw); }
@@ -377,6 +526,7 @@
     saveDraft(); refresh();
   });
   $("start").addEventListener("change", (ev) => start(ev.target.value, { useDraft: false }).then(clearDraft));
+  $("suggest-btn").addEventListener("click", renderSuggest);
   $("add-comp").addEventListener("click", () => { grid.comps.push({ name: `Comparable ${grid.comps.length + 1}`, rent: {}, features: {} }); saveDraft(); render(); });
   $("del-comp").addEventListener("click", () => { if (grid.comps.length > 1) { grid.comps.pop(); saveDraft(); render(); } });
   $("print").addEventListener("click", () => window.print());
@@ -441,6 +591,7 @@
         await start("new:" + ptype, { useDraft: false });
         grid.subject.apn = subj;
         await linkParcel(grid.subject);
+        autofill(grid.subject);
         if (grid.subject.facts && grid.subject.facts.address) grid.subject.name = grid.subject.facts.address.split(",")[0];
         render(); saveDraft();
       } else {

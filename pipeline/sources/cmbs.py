@@ -28,7 +28,13 @@ import requests
 
 FTS = "https://efts.sec.gov/LATEST/search-index"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{file}"
-QUERIES = ('"Santa Barbara" "Underwritten Net Operating Income"', '"Santa Barbara" "Underwritten NOI"')
+QUERIES = ('"Santa Barbara" "Underwritten Net Operating Income"', '"Santa Barbara" "Underwritten NOI"',
+           *(f'"{c}, CA" "Underwritten"' for c in ("Goleta", "Santa Maria", "Lompoc", "Carpinteria", "Buellton",
+                                                    "Solvang", "Montecito", "Orcutt")))
+# Places in Santa Barbara County, for annex rows that give a city but no county.
+COUNTY_PLACES = {"santa barbara", "goleta", "santa maria", "lompoc", "carpinteria", "buellton", "solvang", "montecito",
+                 "orcutt", "isla vista", "guadalupe", "santa ynez", "los alamos", "los olivos", "summerland", "new cuyama",
+                 "vandenberg village", "mission hills", "ballard"}
 FORMS = "FWP,424B2,424B5,424H"
 DEFAULT_UA = "cre-research-app (github.com/traycn/cre-research-app) GitHub Actions"
 CACHE = pathlib.Path(os.environ.get("SEC_CACHE_DIR", ".cache/sec"))
@@ -175,7 +181,12 @@ def parse_annex(html: str) -> list[dict]:
 
 
 def in_county(rec: dict, county: str = "Santa Barbara", state=("California", "CA")) -> bool:
-    return (rec.get("county") or "").strip().lower() == county.lower() and (rec.get("state") or "").strip() in state
+    if (rec.get("state") or "").strip() not in state:
+        return False
+    c = (rec.get("county") or "").strip().lower()
+    if c:
+        return c == county.lower()
+    return (rec.get("city") or "").strip().lower() in COUNTY_PLACES  # no county column: fall back to the city
 
 
 def finalize(rec: dict, filing: dict) -> dict:

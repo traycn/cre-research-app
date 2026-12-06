@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shaped like an ABS-EE CMBS Exhibit 102. The Courtyard values are from Benchmark 2023-B39, accession
+     0001888524-26-021024 (filed 2026-11-25); the Fresno asset is synthetic and must be filtered out. -->
+<assetData xmlns="http://www.sec.gov/edgar/document/absee/cmbs/assetdata">
+  <assets>
+    <assetTypeNumber>Prospectus Loan ID</assetTypeNumber><assetNumber>13</assetNumber>
+    <reportingPeriodEndDate>11-12-2026</reportingPeriodEndDate><reportPeriodEndActualBalanceAmount>10000000.00</reportPeriodEndActualBalanceAmount>
+    <paymentStatusLoanCode>0</paymentStatusLoanCode>
+    <property><propertyName>Some Other Plaza</propertyName><propertyAddress>1 Main Street</propertyAddress><propertyCity>Fresno</propertyCity>
+      <propertyState>CA</propertyState><propertyCounty>Fresno</propertyCounty><mostRecentRevenueAmount>1.00</mostRecentRevenueAmount></property>
+  </assets>
+  <assets>
+    <assetTypeNumber>Prospectus Loan ID</assetTypeNumber><assetNumber>14</assetNumber>
+    <reportingPeriodBeginningDate>10-14-2026</reportingPeriodBeginningDate><reportingPeriodEndDate>11-12-2026</reportingPeriodEndDate>
+    <reportPeriodEndActualBalanceAmount>28000000.00000000</reportPeriodEndActualBalanceAmount>
+    <paidThroughDate>11-06-2026</paidThroughDate><paymentStatusLoanCode>0</paymentStatusLoanCode>
+    <property>
+      <propertyName>Courtyard Marriott Goleta</propertyName><propertyAddress>401 Storke Road</propertyAddress><propertyCity>Goleta</propertyCity>
+      <propertyState>CA</propertyState><propertyZip>93117</propertyZip><propertyCounty>Santa Barbara</propertyCounty><propertyTypeCode>LO</propertyTypeCode>
+      <yearBuiltNumber>2012</yearBuiltNumber><unitsBedsRoomsNumber>115</unitsBedsRoomsNumber>
+      <mostRecentValuationDate>03-29-2023</mostRecentValuationDate><mostRecentValuationAmount>52500000.00000000</mostRecentValuationAmount>
+      <mostRecentPhysicalOccupancyPercentage>.86200000</mostRecentPhysicalOccupancyPercentage>
+      <mostRecentRevenueAmount>9899622.00000000</mostRecentRevenueAmount><operatingExpensesAmount>5185698.88000000</operatingExpensesAmount>
+      <mostRecentNetOperatingIncomeAmount>4713923.12000000</mostRecentNetOperatingIncomeAmount><mostRecentNetCashFlowAmount>4317938.24000000</mostRecentNetCashFlowAmount>
+      <mostRecentDebtServiceCoverageNetOperatingIncomePercentage>2.47130000</mostRecentDebtServiceCoverageNetOperatingIncomePercentage>
+      <mostRecentFinancialsStartDate>01-01-2026</mostRecentFinancialsStartDate><mostRecentFinancialsEndDate>06-30-2026</mostRecentFinancialsEndDate>
+    </property>
+  </assets>
+</assetData>

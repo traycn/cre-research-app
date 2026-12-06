@@ -28,6 +28,7 @@
       </label>
       <button id="add-comp" type="button">+ Comparable</button>
       <button id="del-comp" type="button">− Comparable</button>
+      <button id="suggest-btn" type="button" title="Rank nearby comps for the subject">Suggest comps</button>
       <span class="spacer"></span>
       <button id="dl-csv" type="button">Download CSV</button>
       <button id="dl-json" type="button">Download JSON</button>
@@ -36,6 +37,7 @@
     </section>
 
     <section id="provenance" class="note" hidden></section>
+    <section id="suggest" class="note noprint" hidden></section>
 
     <section class="gridwrap">
       <h2 id="g-title" class="g-title" contenteditable="true" spellcheck="false"></h2>
@@ -51,6 +53,7 @@
         <div class="kpi"><div class="k-label">Gross potential income</div><div class="k-val" id="k-gpi">—</div></div>
       </div>
       <div id="issues" class="issues"></div>
+      <div id="hints" class="issues"></div>
     </section>
 
     <section class="method small muted noprint">
