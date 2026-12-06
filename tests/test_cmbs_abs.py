@@ -38,3 +38,12 @@ def test_in_county_city_fallback():
     assert cmbs.in_county({"county": "", "city": "Lompoc", "state": "CA"})
     assert not cmbs.in_county({"county": "", "city": "Fresno", "state": "CA"})
     assert not cmbs.in_county({"county": "Ventura", "city": "Goleta", "state": "CA"})
+
+
+def test_zero_financials_without_period_are_not_reported():
+    xml = XML.replace("<mostRecentRevenueAmount>9899622.00000000</mostRecentRevenueAmount>", "<mostRecentRevenueAmount>.00000000</mostRecentRevenueAmount>") \
+             .replace("<mostRecentNetOperatingIncomeAmount>4713923.12000000</mostRecentNetOperatingIncomeAmount>", "<mostRecentNetOperatingIncomeAmount>.00000000</mostRecentNetOperatingIncomeAmount>") \
+             .replace("<mostRecentFinancialsStartDate>01-01-2026</mostRecentFinancialsStartDate><mostRecentFinancialsEndDate>06-30-2026</mostRecentFinancialsEndDate>", "")
+    p = a.parse_exhibit(xml)[0]
+    assert p["financials_reported"] is False and p["noi"] is None and p["revenue"] is None
+    assert a.parse_exhibit(XML)[0]["financials_reported"] is True

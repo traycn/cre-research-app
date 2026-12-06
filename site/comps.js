@@ -40,6 +40,7 @@
     const p = r.performance || [];
     if (!p.length) return `<span class="muted">${r.filed && r.filed >= "2016-11" ? "not found" : "pre-2016 deal"}</span>`;
     const L = p[p.length - 1];
+    if (L.financials_reported === false) return `<span class="muted">servicer reported no financials (filed ${esc(L.filed || "")})</span>${L.source_url ? ` <a class="src" href="${esc(L.source_url)}" target="_blank" rel="noopener">ABS-EE</a>` : ""}`;
     const period = L.financials_start && L.financials_end ? `${L.financials_start} to ${L.financials_end}${L.financials_months ? ` (${L.financials_months} mo)` : ""}` : "period not stated";
     const seen = new Set();
     const periods = p.filter((s) => s.noi != null && !seen.has(s.financials_end || s.filed) && seen.add(s.financials_end || s.filed));

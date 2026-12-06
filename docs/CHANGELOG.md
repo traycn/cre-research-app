@@ -4,6 +4,20 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Live check of plan A–F; servicer "no financials" fix
+
+**What changed**
+- PR #16 (reported vs gated) merged as 4b50add; deploy 47694280861 passed **build, deploy, live-check and visual-check**.
+- Live check (browser, 2026-12-06):
+  - Sales: 3,490 county sales since 2017 (1,723 arm's-length). 1,086 of 1,495 off-layer sales were geocoded. 185 sales are in a 2027 OZ. 195 repeat sales are linked; the multifamily median is +10.1%/yr (n=85).
+  - CMBS: 27 records (wider discovery; was 21). 23 have servicer data from 83 ABS-EE filings, with 0 errors.
+  - GSA: 15 federal leases; the current IOLP release has **no annual rent column**.
+  - Drift: all 8 source counts within limits. All Comps tables aligned.
+- Bug found in the live data: two Hampton Inn records showed "NOI $0, revenue $0" with no period. Servicers file zeros when they have no financials. Those are now treated as not reported (`financials_reported: false`) and shown as "servicer reported no financials". The ABS-EE cache key carries a parser version, so cached filings are re-parsed. The new reference checks also got plain-English panel labels.
+- Tests: 145 offline.
+
+---
+
 ## 2026-12-06: Plan A–F merged; first visual check caught a mislabeled panel row
 
 **What changed**

@@ -200,7 +200,7 @@
         (r.uw_egi_per_sf != null ? `<br>Revenue $${num(r.uw_egi_per_sf, 2)}/SF/yr · NOI $${num(r.uw_noi_per_sf, 2)}/SF · value $${num(r.appraised_value_per_sf, 0)}/SF`
           : r.uw_egi_per_unit != null ? `<br>Revenue $${num(r.uw_egi_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}/yr · value $${num(r.appraised_value_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}` : ""),
         r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.` +
-          ((p0) => p0 ? ` Latest servicer report (${p0.financials_start || "?"} to ${p0.financials_end || "?"}): NOI $${num(p0.noi)}, revenue $${num(p0.revenue)}${p0.occupancy_pct != null ? `, occupancy ${p0.occupancy_pct}%` : ""}.` : "")((r.performance || []).slice(-1)[0]))),
+          ((p0) => p0 && p0.financials_reported !== false ? ` Latest servicer report (${p0.financials_start || "?"} to ${p0.financials_end || "?"}): NOI $${num(p0.noi)}, revenue $${num(p0.revenue)}${p0.occupancy_pct != null ? `, occupancy ${p0.occupancy_pct}%` : ""}.` : "")((r.performance || []).slice(-1)[0]))),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];
     $("c-fields").innerHTML = fields.join("");
@@ -279,7 +279,9 @@
       oz_lists: "OZ lists match IRS notices (2018, 2027)",
       cmbs_reference: "CMBS parser matches hand-read filing",
       sales_reference: "County sales match hand-read rows",
-      zillow_reference: "Zillow values within 2% of hand-read (reported)",
+      zillow_reference: "Zillow values within 2% of hand-read",
+      geocode_reference: "Geocoded addresses land in Census Geocoder tracts",
+      cmbs_monthly_reference: "CMBS monthly parser matches hand-read filing",
       zoning_reference: "City zoning matches hand-read parcels",
     };
     $("q-rows").innerHTML = Object.entries(q.fields).map(([k, f]) => {

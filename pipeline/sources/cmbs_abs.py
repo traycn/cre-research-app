@@ -23,6 +23,7 @@ SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 INDEX = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/index.json"
 DOC = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{file}"
 SNAPSHOT_MONTHS = (0, 12, 24, 36)
+PARSER_VERSION = 2  # bump when parse_exhibit changes, so cached subsets are re-parsed
 REFERENCE_ACCESSIONS = {"1979859": "0001888524-26-021024"}  # Benchmark 2023-B39, Nov 2026 (gated reference)
 
 NUM = {"mostRecentRevenueAmount": "revenue", "operatingExpensesAmount": "operating_expenses",
@@ -74,6 +75,11 @@ def parse_exhibit(xml_text: str) -> list[dict]:
                         "balance": _num(loan.get("reportPeriodEndActualBalanceAmount")),
                         "payment_status_code": loan.get("paymentStatusLoanCode"),
                         "paid_through": _date(loan.get("paidThroughDate"))})
+            # Servicers file 0 revenue / 0 NOI with no period when they haven't received financials: not real zeros.
+            rec["financials_reported"] = not (not rec["revenue"] and not rec["noi"] and not rec["financials_end"])
+            if not rec["financials_reported"]:
+                for k in ("revenue", "operating_expenses", "noi", "ncf"):
+                    rec[k] = None
             if rec["financials_start"] and rec["financials_end"]:
                 days = (dt.date.fromisoformat(rec["financials_end"]) - dt.date.fromisoformat(rec["financials_start"])).days + 1
                 rec["financials_months"] = round(days / 30.44)
@@ -106,7 +112,7 @@ def pick_snapshots(filings: list[dict], months=SNAPSHOT_MONTHS) -> list[dict]:
 def county_subset(session, cik: str, acc: str) -> dict:
     """Cached {"source_url", "properties": [...]} for one filing."""
     cmbs.CACHE.mkdir(parents=True, exist_ok=True)
-    path = cmbs.CACHE / f"absee-{cik}-{acc}.json"
+    path = cmbs.CACHE / f"absee-v{PARSER_VERSION}-{cik}-{acc}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     nodash = acc.replace("-", "")
