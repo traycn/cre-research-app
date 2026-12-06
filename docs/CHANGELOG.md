@@ -4,6 +4,15 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Grid fixes from the live check (geocoded facts, lease ranking)
+
+**What changed**
+- PR #17 merged as 32c4a72; deploy 47695711285 passed build, deploy, live-check and visual-check. Live: both Hampton Inn records now say "servicer reported no financials" instead of $0.
+- Live grid check found: (1) a loaded CMBS property with no county parcel (geocoded) showed no facts or distance, because `fillFacts` skipped every column without an APN. Geocoded facts now show. (2) Suggest comps penalized active long-term federal leases by years since the lease began, ranking a 6.6-mile loan above leases 0.3 miles away. A lease that hasn't expired now counts as current.
+- Verified in headless Chrome against a local build: a geocoded CMBS column shows address, OZ and distance (6.06 mi); no page errors.
+
+---
+
 ## 2026-12-06: Live check of plan A–F; servicer "no financials" fix
 
 **What changed**
