@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comparison Grid | CRE Research</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="grid.css">
+</head>
+<body>
+  <header class="top noprint">
+    <div class="wrap wide">
+      <h1><a href="./" class="home">CRE Research</a> · Comparison grid</h1>
+      <p class="sub">Market rent from comparable properties, IREM method (Management Plan Handbook pp. 33–34)</p>
+    </div>
+  </header>
+
+  <main class="wrap wide">
+    <section class="toolbar noprint">
+      <label>Start from
+        <select id="start">
+          <option value="grids/irem-sample.json">IREM handbook sample (office, p. 41)</option>
+          <option value="new:office">New office grid</option>
+          <option value="new:industrial">New industrial grid</option>
+          <option value="new:retail">New retail grid</option>
+          <option value="new:multifamily">New multifamily grid</option>
+        </select>
+      </label>
+      <button id="add-comp" type="button">+ Comparable</button>
+      <button id="del-comp" type="button">− Comparable</button>
+      <span class="spacer"></span>
+      <button id="dl-csv" type="button">Download CSV</button>
+      <button id="dl-json" type="button">Download JSON</button>
+      <label class="filebtn">Open JSON<input id="open-json" type="file" accept="application/json,.json"></label>
+      <button id="print" type="button">Print</button>
+    </section>
+
+    <section id="provenance" class="note" hidden></section>
+
+    <section class="gridwrap">
+      <h2 id="g-title" class="g-title" contenteditable="true" spellcheck="false"></h2>
+      <div class="scroll"><table id="grid" class="cgrid"></table></div>
+      <p class="small muted" id="g-unit"></p>
+    </section>
+
+    <section class="summary">
+      <div class="kpis">
+        <div class="kpi"><div class="k-label">Market rent (average adjusted effective rent)</div><div class="k-val" id="k-avg">—</div></div>
+        <div class="kpi"><div class="k-label">Median · range</div><div class="k-val small-val" id="k-range">—</div></div>
+        <div class="kpi"><div class="k-label">Subject rentable SF / units</div><div class="k-val small-val"><input id="subject-size" type="number" min="0" step="1" placeholder="e.g. 75000"></div></div>
+        <div class="kpi"><div class="k-label">Gross potential income</div><div class="k-val" id="k-gpi">—</div></div>
+      </div>
+      <div id="issues" class="issues"></div>
+    </section>
+
+    <section class="method small muted noprint">
+      <h3>How this grid works</h3>
+      <ol>
+        <li>Effective rent = base rental rate − concessions + expense pass-throughs + tenant-paid improvements. If you enter a reported effective rent, it must equal its parts.</li>
+        <li>Rate each feature for the subject and every comparable: poor, fair, good, very good (or "great"), excellent. For numbers, lower age is better; higher clear height, doors and parking are better.</li>
+        <li>Adjust each comparable's rent per feature: inferior to the subject → positive; superior → negative; equal → none. Wrong-direction adjustments are flagged.</li>
+        <li>Adjusted effective rent = effective rent + total adjustments. Market rent = average across comparables. × rentable SF (or units) = gross potential income.</li>
+      </ol>
+      <p>Ratings and adjustments are analyst judgment from site visits and documents. Record who rated and when in the notes. Public-record facts (lot size, age, zoning, flood) belong in the parcel search with their sources. Your draft is kept in this browser only; use Download JSON to save or share it.</p>
+    </section>
+  </main>
+
+  <script src="grid-engine.js"></script>
+  <script src="grid.js"></script>
+</body>
+</html>

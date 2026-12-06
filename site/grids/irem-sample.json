@@ -1,0 +1,190 @@
+{
+  "id": "irem-sample",
+  "title": "Office Building Comparison Grid (IREM handbook sample)",
+  "property_type": "office",
+  "rent_unit": "per annual rentable square foot",
+  "as_of": null,
+  "provenance": {
+    "source": "IREM Management Plan Handbook, Comparison Grid Analysis sample (method p. 33-34, grid p. 41)",
+    "note": "Transcribed exactly as printed, including its inconsistency: base rental rates ($12/$13/$13) do not reconcile to the stated effective rents ($18/$19/$16) because the concessions, pass-through and tenant-improvement rows are blank. The narrative on p. 39-40 gives $18/$19/$16 as asking rents that include operating costs (pass-throughs).",
+    "ratings": "The sample uses 'Great', treated as 'very good' on the handbook's 5-point scale.",
+    "subject_size": "Rentable SF of 75,000 is taken from the handbook's Executive Center example (p. 1, 3) to illustrate gross potential income; the p. 41 grid itself gives no size."
+  },
+  "subject": {
+    "name": "A Property",
+    "rentable_sf": 75000,
+    "features": {
+      "location_access": {
+        "value": "Great"
+      },
+      "age": {
+        "value": 22
+      },
+      "market_presence": {
+        "value": "Good"
+      },
+      "exterior": {
+        "value": "Good"
+      },
+      "grounds": {
+        "value": "Good"
+      },
+      "common_areas": {
+        "value": "Good"
+      },
+      "office_space": {
+        "value": "Good"
+      },
+      "elevators": {
+        "value": "Good"
+      },
+      "hvac_efficiency": {
+        "value": "Fair"
+      },
+      "life_safety": {
+        "value": "Good"
+      },
+      "visitor_space": {
+        "value": "Good"
+      }
+    }
+  },
+  "comps": [
+    {
+      "name": "B Property",
+      "rent": {
+        "base": 12.0,
+        "effective_reported": 18.0
+      },
+      "features": {
+        "location_access": {
+          "value": "Great"
+        },
+        "age": {
+          "value": 25
+        },
+        "market_presence": {
+          "value": "Good"
+        },
+        "exterior": {
+          "value": "Good"
+        },
+        "grounds": {
+          "value": "Good"
+        },
+        "common_areas": {
+          "value": "Great",
+          "adj": -1.0
+        },
+        "office_space": {
+          "value": "Great",
+          "adj": -1.0
+        },
+        "elevators": {
+          "value": "Great",
+          "adj": -0.75
+        },
+        "hvac_efficiency": {
+          "value": "Fair"
+        },
+        "life_safety": {
+          "value": "Good"
+        },
+        "visitor_space": {
+          "value": "Poor",
+          "adj": 0.5
+        }
+      }
+    },
+    {
+      "name": "C Property",
+      "rent": {
+        "base": 13.0,
+        "effective_reported": 19.0
+      },
+      "features": {
+        "location_access": {
+          "value": "Great"
+        },
+        "age": {
+          "value": 14,
+          "adj": -0.75
+        },
+        "market_presence": {
+          "value": "Good"
+        },
+        "exterior": {
+          "value": "Good"
+        },
+        "grounds": {
+          "value": "Good"
+        },
+        "common_areas": {
+          "value": "Good"
+        },
+        "office_space": {
+          "value": "Great",
+          "adj": -1.0
+        },
+        "elevators": {
+          "value": "Good"
+        },
+        "hvac_efficiency": {
+          "value": "Fair"
+        },
+        "life_safety": {
+          "value": "Good"
+        },
+        "visitor_space": {
+          "value": "Good"
+        }
+      }
+    },
+    {
+      "name": "D Property",
+      "rent": {
+        "base": 13.0,
+        "effective_reported": 16.0
+      },
+      "features": {
+        "location_access": {
+          "value": "Great"
+        },
+        "age": {
+          "value": 24
+        },
+        "market_presence": {
+          "value": "Good"
+        },
+        "exterior": {
+          "value": "Fair",
+          "adj": 1.0
+        },
+        "grounds": {
+          "value": "Good"
+        },
+        "common_areas": {
+          "value": "Fair",
+          "adj": 1.0
+        },
+        "office_space": {
+          "value": "Fair",
+          "adj": 1.0
+        },
+        "elevators": {
+          "value": "Good"
+        },
+        "hvac_efficiency": {
+          "value": "Fair"
+        },
+        "life_safety": {
+          "value": "Good"
+        },
+        "visitor_space": {
+          "value": "Poor",
+          "adj": 0.5
+        }
+      }
+    }
+  ]
+}

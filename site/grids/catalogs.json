@@ -1,0 +1,452 @@
+{
+  "rating_scale": [
+    "poor",
+    "fair",
+    "good",
+    "very good",
+    "excellent"
+  ],
+  "rating_aliases": {
+    "great": "very good",
+    "very good": "very good",
+    "vg": "very good",
+    "exc": "excellent"
+  },
+  "catalogs": {
+    "office": [
+      {
+        "key": "location_access",
+        "label": "Location/accessibility",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + GIS distances"
+      },
+      {
+        "key": "age",
+        "label": "Age (years)",
+        "group": "",
+        "kind": "lower_better",
+        "source": "assessor roll / permits"
+      },
+      {
+        "key": "market_presence",
+        "label": "Market presence",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + listing history"
+      },
+      {
+        "key": "exterior",
+        "label": "Exterior",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "grounds",
+        "label": "Grounds",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "common_areas",
+        "label": "Common areas",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "office_space",
+        "label": "Office space",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "elevators",
+        "label": "Elevators",
+        "group": "Building systems",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "hvac_efficiency",
+        "label": "HVAC efficiency",
+        "group": "Building systems",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "after_hours_charge",
+        "label": "After hours charge",
+        "group": "Building systems",
+        "kind": "lower_better",
+        "source": "document"
+      },
+      {
+        "key": "life_safety",
+        "label": "Life safety",
+        "group": "Building systems",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "space_location",
+        "label": "Location",
+        "group": "Available space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "floor_plate",
+        "label": "Floor plate",
+        "group": "Available space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "window_modulation",
+        "label": "Window modulation",
+        "group": "Available space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "parking_type",
+        "label": "Type",
+        "group": "Parking",
+        "kind": "text",
+        "source": "observation"
+      },
+      {
+        "key": "visitor_space",
+        "label": "Visitor space",
+        "group": "Parking",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "parking_cost",
+        "label": "Cost to tenant",
+        "group": "Parking",
+        "kind": "lower_better",
+        "source": "document"
+      }
+    ],
+    "industrial": [
+      {
+        "key": "location_access",
+        "label": "Location/accessibility",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + GIS distances"
+      },
+      {
+        "key": "age",
+        "label": "Age (years)",
+        "group": "",
+        "kind": "lower_better",
+        "source": "assessor roll / permits"
+      },
+      {
+        "key": "market_presence",
+        "label": "Market presence",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + listing history"
+      },
+      {
+        "key": "exterior",
+        "label": "Exterior",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "grounds",
+        "label": "Grounds / truck court",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "office_finish",
+        "label": "Office finish",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "clear_height_ft",
+        "label": "Clear height (ft)",
+        "group": "Building specs",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "dock_doors",
+        "label": "Dock-high doors",
+        "group": "Building specs",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "grade_doors",
+        "label": "Grade-level doors",
+        "group": "Building specs",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "truck_court_ft",
+        "label": "Truck court depth (ft)",
+        "group": "Building specs",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "column_spacing",
+        "label": "Column spacing",
+        "group": "Building specs",
+        "kind": "text",
+        "source": "document"
+      },
+      {
+        "key": "power_amps",
+        "label": "Power (amps)",
+        "group": "Building systems",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "sprinklers",
+        "label": "Sprinklers (e.g. ESFR)",
+        "group": "Building systems",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "hvac_efficiency",
+        "label": "HVAC",
+        "group": "Building systems",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "office_pct",
+        "label": "Office %",
+        "group": "Space",
+        "kind": "text",
+        "source": "document"
+      },
+      {
+        "key": "yard",
+        "label": "Yard / outdoor storage",
+        "group": "Space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "parking_ratio",
+        "label": "Parking ratio (/1,000 SF)",
+        "group": "Parking",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "freeway_access",
+        "label": "Freeway access",
+        "group": "Location detail",
+        "kind": "rating",
+        "source": "GIS distances"
+      }
+    ],
+    "retail": [
+      {
+        "key": "location_access",
+        "label": "Location/accessibility",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + GIS distances"
+      },
+      {
+        "key": "age",
+        "label": "Age (years)",
+        "group": "",
+        "kind": "lower_better",
+        "source": "assessor roll / permits"
+      },
+      {
+        "key": "market_presence",
+        "label": "Market presence",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + listing history"
+      },
+      {
+        "key": "exterior",
+        "label": "Exterior",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "common_areas",
+        "label": "Common areas",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "frontage_visibility",
+        "label": "Frontage / visibility",
+        "group": "Site",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "signage",
+        "label": "Signage",
+        "group": "Site",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "traffic_count",
+        "label": "Traffic count (ADT)",
+        "group": "Site",
+        "kind": "higher_better",
+        "source": "public traffic counts"
+      },
+      {
+        "key": "anchors_cotenancy",
+        "label": "Anchors / co-tenancy",
+        "group": "Site",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "endcap",
+        "label": "Endcap / corner",
+        "group": "Space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "drive_thru",
+        "label": "Drive-thru",
+        "group": "Space",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "depth_ft",
+        "label": "Depth (ft)",
+        "group": "Space",
+        "kind": "text",
+        "source": "document"
+      },
+      {
+        "key": "parking_ratio",
+        "label": "Parking ratio (/1,000 SF)",
+        "group": "Parking",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "trade_area_income",
+        "label": "Trade-area median income",
+        "group": "Trade area",
+        "kind": "higher_better",
+        "source": "Census ACS"
+      }
+    ],
+    "multifamily": [
+      {
+        "key": "location_access",
+        "label": "Location/accessibility",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + GIS distances"
+      },
+      {
+        "key": "age",
+        "label": "Age (years)",
+        "group": "",
+        "kind": "lower_better",
+        "source": "assessor roll / permits"
+      },
+      {
+        "key": "market_presence",
+        "label": "Market presence",
+        "group": "",
+        "kind": "rating",
+        "source": "observation + listing history"
+      },
+      {
+        "key": "exterior",
+        "label": "Exterior",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "grounds",
+        "label": "Grounds",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "unit_interiors",
+        "label": "Unit interiors",
+        "group": "Building condition",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "unit_size_sf",
+        "label": "Avg unit size (SF)",
+        "group": "Units",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "in_unit_laundry",
+        "label": "In-unit washer/dryer",
+        "group": "Units",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "amenities",
+        "label": "Amenities (pool, fitness)",
+        "group": "Community",
+        "kind": "rating",
+        "source": "observation"
+      },
+      {
+        "key": "utilities_included",
+        "label": "Utilities included",
+        "group": "Community",
+        "kind": "text",
+        "source": "document"
+      },
+      {
+        "key": "parking_per_unit",
+        "label": "Parking per unit",
+        "group": "Parking",
+        "kind": "higher_better",
+        "source": "document"
+      },
+      {
+        "key": "transit",
+        "label": "Transit access",
+        "group": "Location detail",
+        "kind": "rating",
+        "source": "GIS distances"
+      }
+    ]
+  }
+}
