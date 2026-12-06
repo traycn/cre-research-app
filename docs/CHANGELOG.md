@@ -4,6 +4,23 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: CMBS loan records from SEC EDGAR
+
+**What changed**
+- `pipeline/sources/cmbs.py`: EDGAR full-text discovery of CMBS Annex A-1 documents mentioning Santa Barbara with underwritten NOI. The parser stitches the annex's split tables by (loan id, property name) and maps columns by normalized header patterns, covering older and newer labels and footnote markers. Records are filtered to Santa Barbara County, CA, with derived UW NOI ÷ appraised value, UW NOI ÷ purchase price and value per unit, and the key fields absent from each filing listed. Filings are cached (`actions/cache`), and requests are rate-limited with a declared User-Agent.
+- Build: writes `site/data/cmbs.json` (records matched to parcels by normalized address when unique); `meta.cmbs` summary; a gated `cmbs_reference` check whenever records are collected (D-16).
+- Site: CMBS table on the Comps page (type filter shared); a CMBS row on the parcel card when a filing matches the parcel; live-check covers `cmbs.json`.
+- Tests: 88 offline (fixture shaped like a real annex, both header styles, header mapping, address keys, build integration, gate).
+
+**Findings (browser test against EDGAR, 2026-12-05)**
+- 22 Annex A-1 filings (2015–2025) contain 22 Santa Barbara County property records: office (Santa Barbara Tech Center, DaVita Santa Maria, Airpark Drive, Santa Barbara Corporate Center, 201 Mentor Drive), retail (Santa Maria Commerce, Carrillo Plaza, Santa Maria Broadway Plaza, Enos Ranch, Dollar General Lompoc), multifamily (Verano Courtyard), hospitality (Courtyard Marriott Goleta, Hampton Inn Goleta, Hilton Garden Inn Lompoc, Hampton Inn Buellton), self storage (5) and mixed use (El Paseo).
+- Example: Courtyard Marriott Goleta, UW NOI $4,981,435, appraised $52,500,000 (3/29/2023), so UW NOI ÷ value is 9.49%.
+
+**Blocked**
+- The first real build got **403 from SEC**: EDGAR requires a User-Agent with a contact email. The owner needs to add an Actions secret `SEC_USER_AGENT` (e.g. "Org Name name@example.com"). Until then, CMBS is skipped with a warning and the rest of the site builds normally.
+
+---
+
 ## 2026-12-05: Comp intake (issue form → comp database → grid)
 
 **What changed**

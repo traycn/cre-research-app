@@ -5,7 +5,7 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const n0 = (v) => (v == null ? "" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
   const m2 = (v) => (v == null ? "" : "$" + Number(v).toFixed(2));
-  let comps = [], meta = null;
+  let comps = [], meta = null, cmbsRecs = [];
 
   async function load(path) { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error(path + ": " + r.status); return r.json(); }
 
@@ -35,12 +35,39 @@
     $("status").textContent = `${list.length} of ${comps.length} comps shown` + (meta && meta.comps ? ` · ${meta.comps.verified} verified · ${meta.comps.excluded.length} excluded · data built ${new Date(meta.generated_at).toLocaleString()}` : "");
   }
 
-  ["f-type", "f-comp", "f-verified"].forEach((id) => $(id).addEventListener("change", render));
+  function renderCmbs() {
+    const t = $("f-type").value;
+    const typeMap = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i, land: /land/i };
+    const list = cmbsRecs.filter((r) => !t || (typeMap[t] ? typeMap[t].test(r.property_type || "") : t === "other"))
+      .sort((a, b) => String(b.filed || "").localeCompare(String(a.filed || "")));
+    const pct = (v) => (v == null ? "" : v + "%");
+    const head = `<tr><th>Filed</th><th>Property · address</th><th>Type</th><th>Built / renov.</th><th>Size</th><th>Occupancy</th>` +
+      `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
+    const rows = list.map((r) => `<tr>
+      <td class="label">${esc(r.filed || "")}</td>
+      <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
+      <td class="label">${esc(r.property_type || "")}${r.property_subtype ? `<br><span class="muted">${esc(r.property_subtype)}</span>` : ""}</td>
+      <td class="label">${esc(r.year_built || "")}${r.year_renovated && !/NAP|N\/A/i.test(r.year_renovated) ? " / " + esc(r.year_renovated) : ""}</td>
+      <td class="num">${n0(r.units)} ${esc(r.unit_of_measure || "")}</td>
+      <td class="num">${pct(r.occupancy_pct)}</td>
+      <td class="num">${r.most_recent_noi != null ? "$" + n0(r.most_recent_noi) : ""}</td>
+      <td class="num">${r.uw_noi != null ? "$" + n0(r.uw_noi) : ""}</td>
+      <td class="num">${r.appraised_value != null ? "$" + n0(r.appraised_value) : ""}${r.appraisal_date ? `<br><span class="muted">${esc(r.appraisal_date)}</span>` : ""}</td>
+      <td class="num">${pct(r.uw_noi_to_appraised_value_pct)}</td>
+      <td class="num">${r.purchase_price ? "$" + n0(r.purchase_price) : ""}</td>
+      <td class="label">${esc(r.largest_tenant && !/^(NAP|N\/A)$/i.test(r.largest_tenant) ? r.largest_tenant : "")}</td>
+      <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}</td></tr>`).join("");
+    $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="13">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
+    const m = meta && meta.cmbs;
+    $("cmbs-status").textContent = m ? `${list.length} of ${m.records} records · ${m.filings_searched} filings searched · ${m.matched_to_parcel} matched to a South Coast parcel · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "CMBS data not in this build.";
+  }
+
+  ["f-type", "f-comp", "f-verified"].forEach((id) => $(id).addEventListener("change", () => { render(); renderCmbs(); }));
   (async () => {
     try {
-      [comps, meta] = await Promise.all([load("data/comps.json"), load("data/meta.json")]);
+      [comps, meta, cmbsRecs] = await Promise.all([load("data/comps.json"), load("data/meta.json"), load("data/cmbs.json").catch(() => [])]);
       if (meta.comps && meta.comps.form) $("submit").href = meta.comps.form;
-      render();
+      render(); renderCmbs();
     } catch (e) { $("status").textContent = "Could not load comps (" + e.message + ")."; }
   })();
 })();

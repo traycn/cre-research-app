@@ -21,7 +21,7 @@ import time
 
 import requests
 
-from pipeline.sources import acs, census_tracts, comps as comps_src, qoz
+from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -37,6 +37,7 @@ RETRIES = 3
 USER_AGENT = "cre-research-app data build (GitHub Actions; github.com/traycn/cre-research-app)"
 GOLDEN = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden_parcels.csv"
 QOZ_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "qoz_06083.json"
+CMBS_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "cmbs_reference.json"
 COUNTY_PREFIX = "06083"
 
 # Short keys keep parcels.json small; meta.json documents them.
@@ -131,14 +132,16 @@ def _norm(text: str | None) -> str:
 
 
 def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tolerance: float = 0.02,
-                   oz_lists: dict | None = None, qoz_reference: pathlib.Path = QOZ_REFERENCE) -> dict:
+                   oz_lists: dict | None = None, qoz_reference: pathlib.Path = QOZ_REFERENCE,
+                   cmbs_records: list[dict] | None = None, cmbs_reference: pathlib.Path = CMBS_REFERENCE) -> dict:
     """Score the build against hand-verified golden parcels, field by field."""
     by_apn = {p["a"]: p for p in parcels}
     with golden_path.open(newline="", encoding="utf-8") as f:
         golden = [r for r in csv.DictReader(f) if r["gis_coverage"] == "south_coast"]
 
     fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
-              ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists")}
+              ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists",
+               "cmbs_reference")}
 
     def score(field, apn, ok, got=None, expected=None):
         fields[field]["compared"] += 1
@@ -179,6 +182,17 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
             got = sorted(oz_lists.get(key, {}).get("tracts", []))
             exp = sorted(ref[key]["tracts"])
             score("oz_lists", key, got == exp, got, exp)
+
+    # When CMBS records were collected, the parser must reproduce hand-read values from known filings.
+    if cmbs_records:
+        ref = json.loads(cmbs_reference.read_text(encoding="utf-8"))
+        for exp in ref["records"]:
+            got = next((r for r in cmbs_records if r["source_url"] == exp["source_url"]
+                        and r.get("property_name") == exp["property_name"]), None)
+            fields_ok = got is not None and all(
+                (got.get(k) == v) for k, v in exp.items() if k not in ("source_url", "property_name"))
+            score("cmbs_reference", exp["property_name"], fields_ok,
+                  None if got is None else {k: got.get(k) for k in exp}, exp)
 
     for v in fields.values():
         v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
@@ -257,6 +271,27 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         c["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20")}
     (out_dir / "comps.json").write_text(json.dumps(comps_out, separators=(",", ":")), encoding="utf-8")
 
+    # CMBS loan records from SEC EDGAR (optional; failures are warnings). Run last: it sets the SEC User-Agent.
+    cmbs_data = None
+    try:
+        cmbs_data = cmbs.collect(session)
+        for e in cmbs_data["errors"]:
+            warnings.append(f"CMBS filing not parsed: {e['url']} ({e['error']})")
+    except Exception as exc:  # noqa: BLE001
+        hint = "" if os.environ.get("SEC_USER_AGENT") else " (set the SEC_USER_AGENT secret to '<name or org> <contact email>'; SEC requires a contact)"
+        warnings.append(f"SEC EDGAR unavailable: {exc}{hint}")
+    by_situs: dict[str, list[str]] = {}
+    for p in parcels:
+        if p.get("s"):
+            by_situs.setdefault(p["s"].upper(), []).append(p["a"])
+    for r in (cmbs_data or {}).get("records", []):
+        key = cmbs.address_key(r.get("address"))
+        apns = by_situs.get(key or "", [])
+        r["address_key"] = key
+        r["apn"] = apns[0] if len(apns) == 1 else None
+        r["apn_candidates"] = apns if len(apns) > 1 else []
+    (out_dir / "cmbs.json").write_text(json.dumps((cmbs_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
+
     parcels.sort(key=lambda p: p["a"])
     (out_dir / "parcels.json").write_text(json.dumps(parcels, separators=(",", ":")), encoding="utf-8")
 
@@ -280,6 +315,12 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
                    "source_notice": o["notice"], "notice_name": o["notice_name"], "retrieved_at": o["retrieved_at"]}
                for k, o in oz_lists.items()},
         "oz_transition_notice": qoz.TRANSITION_NOTICE,
+        "cmbs": None if cmbs_data is None else {
+            "records": len(cmbs_data["records"]), "filings_searched": cmbs_data["filings_searched"],
+            "matched_to_parcel": sum(1 for r in cmbs_data["records"] if r.get("apn")),
+            "queries": cmbs_data["queries"], "retrieved_at": cmbs_data["retrieved_at"],
+            "source": "SEC EDGAR full-text search, CMBS Annex A-1 (FWP/424B2/424B5/424H)",
+            "note": "UW NOI / appraised value is lender underwriting at securitization, not a sale cap rate."},
         "comps": {"source": f"https://github.com/{repo}/issues?q=label%3Acomp", "count": len(comps_out),
                   "verified": sum(1 for c in comps_out if c["verified"]), "excluded": comps_excluded,
                   "form": f"https://github.com/{repo}/issues/new?template=comp-submission.yml"},
@@ -294,7 +335,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    quality = quality_report(parcels, oz_lists=oz_lists)
+    quality = quality_report(parcels, oz_lists=oz_lists, cmbs_records=(cmbs_data or {}).get("records"))
     quality["acs"] = acs_check(parcels, acs_data)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}
@@ -322,7 +363,7 @@ def acs_check(parcels: list[dict], acs_data: dict | None) -> dict | None:
 
 # Fields that must match every hand-verified golden parcel before a build may publish.
 # land_use is reported but not gated: its layer is optional and can be down.
-GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists")
+GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists", "cmbs_reference")
 
 
 def gate_failures(quality: dict) -> list[str]:

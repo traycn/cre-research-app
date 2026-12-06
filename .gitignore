@@ -23,6 +23,9 @@ data/build/
 *.duckdb
 *.pmtiles
 
+# Download caches
+.cache/
+
 # OS / editor
 .DS_Store
 .idea/

@@ -18,6 +18,7 @@
   let index = [];
   let byApn = new Map();
   let meta = null;
+  let cmbsByApn = new Map();
   let map = null;
   let shapeLayer = null;
   let openSeq = 0;
@@ -54,6 +55,7 @@
       $("q").disabled = false;
       $("q").focus();
       if (q) renderQuality(q);
+      loadJson("data/cmbs.json").then((rs) => { rs.forEach((r) => { if (r.apn) cmbsByApn.set(r.apn, [...(cmbsByApn.get(r.apn) || []), r]); }); routeFromHash(); }).catch(() => {});
       if (meta.warnings && meta.warnings.length) $("status").textContent += ` · ${meta.warnings.length} build warning(s)`;
       routeFromHash();
     } catch (err) {
@@ -156,6 +158,9 @@
       ozField("2027"),
       ozField("2018"),
       demoField(),
+      ...(cmbsByApn.get(p.a) || []).map((r) => field("CMBS loan record",
+        `UW NOI $${num(r.uw_noi)} · appraised $${num(r.appraised_value)}${r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : ""}${r.occupancy_pct != null ? ` · occupancy ${r.occupancy_pct}%` : ""}`,
+        r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.`)),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];
     $("c-fields").innerHTML = fields.join("");
