@@ -1,0 +1,225 @@
+/* CRE Research: static search over the nightly parcel build, plus live lookups
+   (parcel outline from the county GIS layer, flood zone from FEMA). */
+(() => {
+  "use strict";
+
+  const PARCEL_LAYER = "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/ParcelBaseMap/FeatureServer/0/query";
+  const FEMA_LAYER = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query";
+  const ASSESSOR_PAGE = "https://sbcassessor.com/Assessor/details.aspx?apn=";
+  const SQFT_PER_ACRE = 43560;
+  const MAX_RESULTS = 25;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v, d = 0) => (v == null || isNaN(v) ? null : Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }));
+  const digits = (s) => String(s || "").replace(/\D/g, "");
+
+  let parcels = [];
+  let index = [];
+  let byApn = new Map();
+  let meta = null;
+  let map = null;
+  let shapeLayer = null;
+  let openSeq = 0;
+
+  const parcelQueryUrl = (apn, extra = {}) => {
+    const p = new URLSearchParams({ where: `APN='${apn}'`, outFields: "APN,Situs1,Situs2,Acreage,Shape__Area", returnGeometry: "false", f: "json", ...extra });
+    return `${PARCEL_LAYER}?${p}`;
+  };
+  const femaQueryUrl = (x, y) => {
+    const p = new URLSearchParams({
+      geometry: JSON.stringify({ x, y, spatialReference: { wkid: 4326 } }),
+      geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects",
+      outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "false", f: "json",
+    });
+    return `${FEMA_LAYER}?${p}`;
+  };
+
+  // ---------- loading ----------
+  async function loadJson(path) {
+    const r = await fetch(path, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+    return r.json();
+  }
+
+  async function init() {
+    try {
+      const [p, m, q] = await Promise.all([loadJson("data/parcels.json"), loadJson("data/meta.json"), loadJson("data/quality.json").catch(() => null)]);
+      parcels = p; meta = m;
+      byApn = new Map(parcels.map((x) => [x.a, x]));
+      index = parcels.map((x) => ({ d: digits(x.a), t: `${x.s} ${x.c}`.toLowerCase() }));
+      const built = new Date(meta.generated_at);
+      $("status").textContent = `${num(parcels.length)} parcels · data built ${built.toLocaleString()}`;
+      $("coverage").textContent = `Coverage: ${meta.coverage}`;
+      $("q").disabled = false;
+      $("q").focus();
+      if (q) renderQuality(q);
+      if (meta.warnings && meta.warnings.length) $("status").textContent += ` · ${meta.warnings.length} build warning(s)`;
+      routeFromHash();
+    } catch (err) {
+      $("status").textContent = `Could not load parcel data (${err.message}). The nightly build may not have run yet.`;
+    }
+  }
+
+  // ---------- search ----------
+  function search(raw) {
+    const q = raw.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const qd = digits(q);
+    const apnLike = /^[\d\s-]+$/.test(q) && qd.length >= 3;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < index.length && out.length < 400; i++) {
+      const it = index[i];
+      if (apnLike ? it.d.startsWith(qd) : tokens.every((t) => it.t.includes(t))) out.push(parcels[i]);
+    }
+    out.sort((a, b) => {
+      if (apnLike) return a.a.localeCompare(b.a);
+      const as = a.s.toLowerCase().startsWith(tokens[0]) ? 0 : 1;
+      const bs = b.s.toLowerCase().startsWith(tokens[0]) ? 0 : 1;
+      return as - bs || a.s.localeCompare(b.s, "en", { numeric: true });
+    });
+    return out;
+  }
+
+  function renderResults(list, query) {
+    const ul = $("results");
+    if (!query.trim()) { ul.innerHTML = ""; return; }
+    if (!list.length) {
+      ul.innerHTML = `<li><button disabled><span>No matching South Coast parcels. North county and Carpinteria aren't covered yet.</span></button></li>`;
+      return;
+    }
+    ul.innerHTML = list.slice(0, MAX_RESULTS).map((p) =>
+      `<li><button data-apn="${esc(p.a)}"><span>${esc(p.s || "(no situs address)")}, ${esc(p.c)}</span><span class="r-apn">${esc(p.a)}</span></button></li>`
+    ).join("") + (list.length > MAX_RESULTS ? `<li><button disabled><span class="muted">${num(list.length - MAX_RESULTS)} more. Keep typing to narrow.</span></button></li>` : "");
+  }
+
+  // ---------- card ----------
+  function field(label, valueHtml, srcUrl, note) {
+    return `<dt>${esc(label)}</dt><dd>${valueHtml}${srcUrl ? ` <a class="src" href="${esc(srcUrl)}" target="_blank" rel="noopener">source</a>` : ""}${note ? `<span class="note">${esc(note)}</span>` : ""}</dd>`;
+  }
+
+  function openParcel(apn, pushHash = true) {
+    const p = byApn.get(apn);
+    if (!p) return;
+    const seq = ++openSeq;
+    $("results").innerHTML = "";
+    $("card").hidden = false;
+    $("c-address").textContent = p.s || "(no situs address)";
+    $("c-city").textContent = p.c;
+    $("c-apn").textContent = p.a;
+
+    const gisUrl = parcelQueryUrl(p.a);
+    const acreSf = p.ac ? p.ac * SQFT_PER_ACRE : null;
+    const fields = [
+      field("Lot size (GIS)", p.sf ? `${num(p.sf)} SF <span class="muted">(${num(p.sf / SQFT_PER_ACRE, 2)} ac)</span>` : "—", gisUrl, "Area of the county parcel polygon"),
+      field("Assessor acreage", p.ac ? `${num(p.ac, 2)} ac <span class="muted">(${num(acreSf)} SF)</span>` : "—", gisUrl, p.ac ? "Recorded by the assessor" : "Not recorded (common for condo units)"),
+      field("County land use", p.lu ? esc(p.lu) : "—", meta.sources[1].url ? `${meta.sources[1].url}?${new URLSearchParams({ where: `apn='${p.a}'`, outFields: "apn,landUse", returnGeometry: "false", f: "json" })}` : null),
+      field("Flood zone (FEMA)", `<span id="c-flood" class="muted">checking…</span>`, p.x != null ? femaQueryUrl(p.x, p.y) : null),
+      field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
+    ];
+    $("c-fields").innerHTML = fields.join("");
+
+    const flags = [];
+    if (p.ac && p.sf && Math.abs(acreSf - p.sf) / p.sf > 0.10) {
+      flags.push(`Assessor acreage and GIS polygon differ by ${num(Math.abs(acreSf - p.sf) / p.sf * 100, 0)}%. Lot size depends on which county field you use.`);
+    }
+    if (!p.lu) flags.push("No county land use on record for this parcel.");
+    $("c-flags").innerHTML = flags.map((f) => `<div class="flag">${esc(f)}</div>`).join("");
+
+    $("c-links").innerHTML =
+      `<a href="${ASSESSOR_PAGE}${digits(p.a)}" target="_blank" rel="noopener">Assessor record (values, last transfer, jurisdiction) ↗</a>` +
+      `<a href="#apn=${esc(p.a)}">Link to this parcel</a>`;
+
+    if (pushHash && location.hash !== `#apn=${p.a}`) history.replaceState(null, "", `#apn=${p.a}`);
+    loadFlood(p, seq);
+    loadShape(p, seq);
+    $("card").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function loadFlood(p, seq) {
+    const el = () => $("c-flood");
+    if (p.x == null) { el().textContent = "No centroid"; return; }
+    try {
+      const r = await fetch(femaQueryUrl(p.x, p.y));
+      const j = await r.json();
+      if (seq !== openSeq) return;
+      if (j.error) throw new Error(j.error.message);
+      const a = j.features && j.features[0] && j.features[0].attributes;
+      if (!a) { el().textContent = "Not mapped by FEMA at this point"; return; }
+      const sfha = a.SFHA_TF === "T";
+      el().className = "";
+      el().innerHTML = `Zone ${esc(a.FLD_ZONE)}${a.ZONE_SUBTY ? ` <span class="muted">· ${esc(a.ZONE_SUBTY.toLowerCase())}</span>` : ""}${sfha ? ` <span class="muted">· in special flood hazard area</span>` : ""}`;
+    } catch (e) {
+      if (seq === openSeq) el().textContent = "FEMA lookup failed. Try the source link.";
+    }
+  }
+
+  async function loadShape(p, seq) {
+    if (!window.L) return;
+    if (!map) {
+      map = L.map("map", { scrollWheelZoom: false });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      }).addTo(map);
+    }
+    if (shapeLayer) { shapeLayer.remove(); shapeLayer = null; }
+    if (p.x != null) map.setView([p.y, p.x], 18);
+    setTimeout(() => map.invalidateSize(), 50);
+    try {
+      const r = await fetch(parcelQueryUrl(p.a, { returnGeometry: "true", outSR: "4326", f: "geojson" }));
+      const gj = await r.json();
+      if (seq !== openSeq || !gj.features || !gj.features.length) throw new Error("no shape");
+      shapeLayer = L.geoJSON(gj, { style: { color: "#1f5fbf", weight: 2, fillOpacity: 0.15 } }).addTo(map);
+      map.fitBounds(shapeLayer.getBounds(), { maxZoom: 19, padding: [20, 20] });
+    } catch (e) {
+      if (seq === openSeq && p.x != null) shapeLayer = L.circleMarker([p.y, p.x], { radius: 7, color: "#1f5fbf" }).addTo(map);
+    }
+  }
+
+  // ---------- quality ----------
+  function renderQuality(q) {
+    const labels = {
+      present_in_build: "Golden parcels found in build",
+      situs1: "Street address matches",
+      polygon_sqft: "Lot SF within ±2%",
+      land_use: "Land use matches assessor page",
+    };
+    $("q-rows").innerHTML = Object.entries(q.fields).map(([k, f]) => {
+      const rate = f.match_rate == null ? "—" : `${num(f.match_rate * 100, 0)}%`;
+      const cls = f.match_rate == null ? "" : f.match_rate >= 0.95 ? "rate-good" : "rate-bad";
+      return `<tr><td>${esc(labels[k] || k)}</td><td>${f.compared}</td><td>${f.matched}</td><td class="${cls}">${rate}</td></tr>`;
+    }).join("");
+    $("q-summary").textContent = `Each build is checked against hand-verified parcels in tests/golden_parcels.csv. Last check: ${new Date(q.generated_at).toLocaleString()}.`;
+    const c = q.consistency;
+    $("q-consistency").textContent =
+      `All ${num(c.parcels)} parcels · no assessor acreage: ${num(c.acreage_zero_or_missing)} · ` +
+      `acreage differs from GIS polygon by >10%: ${num(c.acreage_vs_polygon_gap_over_10pct)} of ${num(c.acreage_vs_polygon_compared)} · ` +
+      `no county land use: ${num(c.missing_land_use)}`;
+  }
+
+  // ---------- events ----------
+  let timer = null;
+  $("q").addEventListener("input", (e) => {
+    clearTimeout(timer);
+    const v = e.target.value;
+    timer = setTimeout(() => renderResults(search(v), v), 120);
+  });
+  $("q").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const first = $("results").querySelector("button[data-apn]");
+      if (first) openParcel(first.dataset.apn);
+    }
+  });
+  $("results").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-apn]");
+    if (b) openParcel(b.dataset.apn);
+  });
+  function routeFromHash() {
+    const m = location.hash.match(/apn=([\d-]+)/);
+    if (m && byApn.has(m[1])) openParcel(m[1], false);
+  }
+  window.addEventListener("hashchange", routeFromHash);
+
+  init();
+})();

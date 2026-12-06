@@ -3,18 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CRE Research App</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 4rem auto; padding: 0 1.25rem; line-height: 1.55; color: #1f2328; }
-    h1 { font-size: 1.6rem; margin-bottom: .25rem; }
-    .muted { color: #59636e; }
-    code { background: #f2f4f6; padding: .1rem .3rem; border-radius: 4px; }
-  </style>
+  <title>CRE Research: Santa Barbara County</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>CRE Research App</h1>
-  <p class="muted">Santa Barbara County, CA. Early scaffolding.</p>
-  <p>Parcel, tax, zoning, climate-risk, demographic and comp data rebuilt from primary public sources, with every value traceable to its source.</p>
-  <p>Parcel search arrives in milestone 4. Until then, see the project's <code>docs/STATE.md</code> in the repository.</p>
+  <header class="top">
+    <div class="wrap">
+      <h1>CRE Research</h1>
+      <p class="sub">Santa Barbara County, CA · every value links to its public source</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="search">
+      <label for="q" class="label">Search by APN or street address</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false"
+             placeholder="e.g. 071-220-016 or 5320 Overpass" disabled>
+      <p id="status" class="hint">Loading parcel data…</p>
+      <ul id="results" class="results" aria-live="polite"></ul>
+    </section>
+
+    <section id="card" class="card" hidden>
+      <div class="card-head">
+        <div>
+          <h2 id="c-address"></h2>
+          <p id="c-city" class="muted"></p>
+        </div>
+        <div class="apn">APN <strong id="c-apn"></strong></div>
+      </div>
+      <div class="card-body">
+        <dl id="c-fields" class="fields"></dl>
+        <div id="map" class="map" role="img" aria-label="Parcel outline map"></div>
+      </div>
+      <div id="c-flags" class="flags"></div>
+      <p class="links" id="c-links"></p>
+    </section>
+
+    <section class="quality">
+      <h2>Data quality</h2>
+      <p id="q-summary" class="muted"></p>
+      <table class="qtable">
+        <thead><tr><th>Check</th><th>Compared</th><th>Matched</th><th>Rate</th></tr></thead>
+        <tbody id="q-rows"></tbody>
+      </table>
+      <p id="q-consistency" class="muted small"></p>
+    </section>
+
+    <section class="about small muted">
+      <p id="coverage"></p>
+      <p>Sources: Santa Barbara County Assessor (GIS parcel layer, public parcel layer, parcel detail pages) and FEMA National Flood Hazard Layer. Data is rebuilt nightly. Assessor data is maintained for tax purposes and is not guaranteed; verify before relying on it. No owner names are shown (the county does not publish them online).</p>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
