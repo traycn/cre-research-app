@@ -231,6 +231,7 @@ def fetch_doc(session, url: str) -> str:
 
 def collect(session=None) -> dict:
     session = session or requests.Session()
+    CACHE.mkdir(parents=True, exist_ok=True)
     session.headers["User-Agent"] = os.environ.get("SEC_USER_AGENT") or DEFAULT_UA
     filings = discover(session)
     records, errors = [], []

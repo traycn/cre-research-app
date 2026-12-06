@@ -278,7 +278,8 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         for e in cmbs_data["errors"]:
             warnings.append(f"CMBS filing not parsed: {e['url']} ({e['error']})")
     except Exception as exc:  # noqa: BLE001
-        warnings.append(f"SEC EDGAR unavailable: {exc}")
+        hint = "" if os.environ.get("SEC_USER_AGENT") else " (set the SEC_USER_AGENT secret to '<name or org> <contact email>'; SEC requires a contact)"
+        warnings.append(f"SEC EDGAR unavailable: {exc}{hint}")
     by_situs: dict[str, list[str]] = {}
     for p in parcels:
         if p.get("s"):

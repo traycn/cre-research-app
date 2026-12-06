@@ -62,3 +62,9 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Refresh:* the site rebuilds on issue events (opened, edited, labeled, closed).
 - *Why:* there's no free public source of rents, NOI or cap rates (D-06), so comps must be contributed with provenance and permission.
 - *Consequences:* submissions are public. The database starts empty; quality depends on contributors and on maintainer review labels.
+
+**D-16 (2026-12-05), Accepted.** Income and valuation comps come from CMBS Annex A-1 loan tables on SEC EDGAR, found by full-text search for the county together with underwritten NOI. Each record keeps address, type, year built and renovated, size, occupancy, most recent and underwritten NOI and NCF, appraised value and date, largest tenant, QOZ flag and purchase price (acquisitions), plus deal, form, filing date and URL.
+- *Derived:* UW NOI ÷ appraised value is labeled lender underwriting at securitization, not a sale cap rate. UW NOI ÷ purchase price appears only when a purchase price exists.
+- *Parcel match:* by normalized street address against county situs; a match is kept only when it's unique.
+- *Not gated:* SEC access requires a `SEC_USER_AGENT` secret with a contact email, and a missing secret or 403 is a warning. When records are collected, the parser must reproduce hand-read values from a known filing (`tests/reference/cmbs_reference.json`), and that check is gated.
+- *Why:* the only free raw source of property NOI and appraised value (D-06). Coverage is limited to properties with CMBS loans (22 county records found in a browser test, 2016–2025).
