@@ -42,7 +42,7 @@
       .sort((a, b) => String(b.filed || "").localeCompare(String(a.filed || "")));
     const pct = (v) => (v == null ? "" : v + "%");
     const head = `<tr><th>Filed</th><th>Property · address</th><th>Type</th><th>Built / renov.</th><th>Size</th><th>Occupancy</th>` +
-      `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
+      `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>UW revenue /SF/yr</th><th>UW NOI /SF</th><th>Value /SF</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
     const rows = list.map((r) => `<tr>
       <td class="label">${esc(r.filed || "")}</td>
       <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
@@ -54,12 +54,45 @@
       <td class="num">${r.uw_noi != null ? "$" + n0(r.uw_noi) : ""}</td>
       <td class="num">${r.appraised_value != null ? "$" + n0(r.appraised_value) : ""}${r.appraisal_date ? `<br><span class="muted">${esc(r.appraisal_date)}</span>` : ""}</td>
       <td class="num">${pct(r.uw_noi_to_appraised_value_pct)}</td>
+      <td class="num">${r.uw_egi_per_sf != null ? m2(r.uw_egi_per_sf) : r.uw_egi_per_unit != null ? "$" + n0(r.uw_egi_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis))}/yr</span>` : ""}</td>
+      <td class="num">${r.uw_noi_per_sf != null ? m2(r.uw_noi_per_sf) : r.uw_noi_per_unit != null ? "$" + n0(r.uw_noi_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis))}</span>` : ""}</td>
+      <td class="num">${r.appraised_value_per_sf != null ? m2(r.appraised_value_per_sf) : r.appraised_value_per_unit != null ? "$" + n0(r.appraised_value_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis || r.unit_of_measure))}</span>` : ""}</td>
       <td class="num">${r.purchase_price ? "$" + n0(r.purchase_price) : ""}</td>
       <td class="label">${esc(r.largest_tenant && !/^(NAP|N\/A)$/i.test(r.largest_tenant) ? r.largest_tenant : "")}</td>
-      <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}</td></tr>`).join("");
-    $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="13">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
+      <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}${(r.checks || []).map((c) => `<div class="issue warning">${esc(c)}</div>`).join("")}${r.also_in && r.also_in.length ? `<div class="muted small">also in ${r.also_in.map((a) => esc(a.deal)).join(", ")}</div>` : ""}</td></tr>`).join("");
+    $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="16">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
     const m = meta && meta.cmbs;
     $("cmbs-status").textContent = m ? `${list.length} of ${m.records} records · ${m.filings_searched} filings searched · ${m.matched_to_parcel} matched to a South Coast parcel · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "CMBS data not in this build.";
+  }
+
+  const singular = (u) => String(u || "unit").toLowerCase().replace(/s$/, "");
+  const TYPES = ["office", "industrial", "retail", "multifamily", "land"];
+  const CMBS_TYPE = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i, land: /^land/i };
+  function stat(vals) {
+    const v = vals.filter((x) => x != null && isFinite(x) && x > 0).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const mid = v.length >> 1;
+    return { median: v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2, n: v.length, low: v[0], high: v[v.length - 1] };
+  }
+  function renderPsf() {
+    const mf = (t) => t === "multifamily";
+    const leases = (t) => comps.filter((c) => c.comp_type === "lease" && c.property_type === t && c.rent);
+    const rentVal = (c) => (c.rent.effective != null ? c.rent.effective : c.rent.base);
+    const cm = (t) => cmbsRecs.filter((r) => CMBS_TYPE[t].test(r.property_type || ""));
+    const rows = [
+      ["Lease rate (effective, else base)", "Submitted lease comps", (t) => stat(leases(t).filter((c) => mf(t) ? c.rent.unit === "per unit per month" : c.rent.unit !== "per unit per month").map(rentVal)), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
+      ["Revenue (underwritten EGI)", "CMBS loan records: rent + reimbursements + other income, lender underwriting", (t) => stat(cm(t).map((r) => (mf(t) ? (r.uw_egi_per_unit != null ? r.uw_egi_per_unit / 12 : null) : r.uw_egi_per_sf))), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
+      ["NOI (underwritten)", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.uw_noi_per_unit : r.uw_noi_per_sf))), (t) => (mf(t) ? "/unit/yr" : "/SF/yr")],
+      ["Appraised value", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.appraised_value_per_unit : r.appraised_value_per_sf))), (t) => (mf(t) ? "/unit" : "/SF")],
+      ["Sale price per building SF", "Submitted sale comps and county recorded sales", (t) => stat([...comps.filter((c) => c.comp_type === "sale" && c.property_type === t).map((c) => c.price_per_sf),
+        ...sales.filter((r) => r.arms_length && r.property_type === t).map((r) => r.price_per_building_sf)]), () => "/SF"],
+      ["Sale price per land SF", "County recorded sales (GIS polygon, else acreage)", (t) => stat(sales.filter((r) => r.arms_length && r.property_type === t).map((r) => (r.parcel && r.parcel.sf ? r.price_per_land_sf_polygon : r.price_per_land_sf))), () => "/SF"],
+    ];
+    const money = (v) => "$" + (v >= 100 ? n0(v) : Number(v).toFixed(2));
+    const head = `<tr><th>Rate</th><th>Source</th>${TYPES.map((t) => `<th>${t[0].toUpperCase() + t.slice(1)}</th>`).join("")}</tr>`;
+    const body = rows.map(([label, src, fn, unit]) => `<tr><td class="label"><strong>${esc(label)}</strong></td><td class="label small muted">${esc(src)}</td>` +
+      TYPES.map((t) => { const s = fn(t); return s ? `<td class="num" title="range ${money(s.low)}–${money(s.high)}">${money(s.median)}<span class="muted">${unit(t)}</span><br><span class="muted">n=${s.n}</span></td>` : `<td class="num muted">—</td>`; }).join("") + `</tr>`).join("");
+    $("psf").innerHTML = head + body;
   }
 
   function renderSales() {
@@ -126,7 +159,7 @@
       [comps, meta, cmbsRecs, sales] = await Promise.all([load("data/comps.json"), load("data/meta.json"),
         load("data/cmbs.json").catch(() => []), load("data/sales.json").catch(() => [])]);
       if (meta.comps && meta.comps.form) $("submit").href = meta.comps.form;
-      render(); renderSales(); renderCmbs();
+      render(); renderSales(); renderCmbs(); renderPsf();
       load("data/zillow.json").then((z) => { zillow = z; renderZillow(); }).catch(() => renderZillow());
     } catch (e) { $("status").textContent = "Could not load comps (" + e.message + ")."; }
   })();

@@ -37,10 +37,14 @@
     .then(([s, c]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; });
   const CMBS_TYPE = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i };
   const n0 = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
-  function saleText(r) { return `Sale ${r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "(no price)"} · ${r.sale_date} · ${r.property_use}`; }
+  function saleText(r) {
+    const land = r.price_per_land_sf_polygon != null ? r.price_per_land_sf_polygon : r.price_per_land_sf;
+    return `Sale ${r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "(no price)"}${land != null ? ` ($${land.toFixed(2)}/land SF)` : ""} · ${r.sale_date} · ${r.property_use}`;
+  }
   function cmbsText(r) {
     const bits = [`CMBS: UW NOI ${r.uw_noi != null ? "$" + n0(r.uw_noi) : "n/a"}`, `appraised ${r.appraised_value != null ? "$" + n0(r.appraised_value) : "n/a"}` +
       (r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : "")];
+    if (r.uw_egi_per_sf != null) bits.push(`revenue $${r.uw_egi_per_sf.toFixed(2)}/SF/yr, NOI $${r.uw_noi_per_sf != null ? r.uw_noi_per_sf.toFixed(2) : "n/a"}/SF`);
     if (r.occupancy_pct != null) bits.push(`occupancy ${r.occupancy_pct}%`);
     if (r.year_built) bits.push(`built ${r.year_built}`);
     if (r.units) bits.push(`${n0(r.units)} ${r.unit_of_measure || ""}`.trim());

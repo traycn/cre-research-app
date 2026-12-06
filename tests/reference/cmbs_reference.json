@@ -1,8 +1,9 @@
 {
-  "note": "Values read from the filing on 2026-12-05. The build checks the parser against them whenever CMBS records are collected.",
+  "note": "Values read from the filing on 2026-12-05 (EGI and expenses added the same day from the filing's Underwritten EGI / Expenses and Most Recent EGI columns). The build checks the parser against them whenever CMBS records are collected.",
   "records": [
     {"source_url": "https://www.sec.gov/Archives/edgar/data/1979859/000153949723001120/n3646_x5-annexa1.htm",
      "property_name": "Courtyard Marriott Goleta", "address": "401 Storke Road", "city": "Goleta",
-     "uw_noi": 4981435, "appraised_value": 52500000, "appraisal_date": "3/29/2023", "year_built": "2012", "units": 115}
+     "uw_noi": 4981435, "appraised_value": 52500000, "appraisal_date": "3/29/2023", "year_built": "2012", "units": 115,
+     "uw_egi": 11052781, "uw_expenses": 6071345, "most_recent_egi": 11052781}
   ]
 }
