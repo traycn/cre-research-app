@@ -10,7 +10,7 @@ body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-seri
 .top h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
 .sub { margin: 2px 0 0; color: var(--muted); }
 section { margin: 24px 0; }
-.label { display: block; font-weight: 600; margin-bottom: 6px; }
+label.label { display: block; font-weight: 600; margin-bottom: 6px; }
 #q { width: 100%; font-size: 17px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 #q:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 .hint { color: var(--muted); margin: 6px 2px; font-size: 13px; }
