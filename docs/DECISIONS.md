@@ -109,3 +109,10 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Verification:* hand-read reference parcels (`tests/reference/zoning_reference.json`: C-G downtown, R-MH, and a Goleta parcel with no City zoning) are gated as `zoning_reference`, and a live test re-reads them. The build reports agreement with the City's AUD Multi-Unit Analysis layer (`meta.zoning.cross_check`; not gated, since the two are maintained separately).
 - *Display:* the parcel card shows "Zoning (City of Santa Barbara)", General Plan and Coastal Zone, with a source link to the zoning fields only. The grid has a zoning fact row.
 - *Gap:* unincorporated County zoning (County Planning & Development) and the zoning of other cities (Goleta, Carpinteria, Santa Maria, Lompoc…) aren't published as public data services that were found. Those parcels show "outside City zoning data".
+
+**D-23 (2026-12-06), Accepted.** Record linking, build drift checks, and a 10-year sales lookback.
+- *Sales lookback:* `SALES_YEARS` now defaults to **10** (was 3, D-17 amended). The county search has data back to at least 2016, and finished windows are cached, so only the first build pays the cost.
+- *Repeat sales:* arm's-length sales of the same APN are chained. Each later sale gets `prior_sale` (price, date, years between, annualized change); the change is omitted when the sales are under 6 months apart.
+- *Sales ↔ CMBS:* linked by APN, else by normalized street address and city, and stored both ways (`cmbs_ids`, `sale_ids`).
+- *Drift:* each build reads the live site's previous `meta.json` and compares source counts (parcels, sales, CMBS, zoning, Zillow ZIPs, ACS tracts, 2027 OZ tracts). A parcel drop of more than 5% **refuses to publish**; any other source dropping more than 20%, or to zero, is a warning. Results are in `meta.drift` and on the data-quality panel. If the live site can't be read, drift is skipped with a note.
+- *Why:* more sale comps; repeat sales give a factual appreciation figure for time adjustments; drift catches a broken feed before it replaces good data on the site.
