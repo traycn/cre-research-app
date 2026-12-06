@@ -284,8 +284,9 @@
     };
     $("q-rows").innerHTML = Object.entries(q.fields).map(([k, f]) => {
       const rate = f.match_rate == null ? "—" : `${num(f.match_rate * 100, 0)}%`;
-      const cls = f.match_rate == null ? "" : f.match_rate >= 0.95 ? "rate-good" : "rate-bad";
-      return `<tr><td>${esc(labels[k] || k)}</td><td>${f.compared}</td><td>${f.matched}</td><td class="${cls}">${rate}</td></tr>`;
+      const reported = Array.isArray(q.gated) && !q.gated.includes(k);
+      const cls = f.match_rate == null ? "" : f.match_rate >= 0.95 ? "rate-good" : reported ? "rate-warn" : "rate-bad";
+      return `<tr><td>${esc(labels[k] || k)}${reported ? ' <span class="muted small">(reported, doesn\'t block publishing)</span>' : ""}</td><td>${f.compared}</td><td>${f.matched}</td><td class="${cls}">${rate}</td></tr>`;
     }).join("");
     $("q-summary").textContent = `Each build is checked against hand-verified parcels in tests/golden_parcels.csv. Last check: ${new Date(q.generated_at).toLocaleString()}.`;
     const c = q.consistency;

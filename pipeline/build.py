@@ -275,6 +275,7 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
     return {
         "generated_at": now_iso(),
         "golden_file": "tests/golden_parcels.csv",
+        "gated": list(GATED_FIELDS),   # checks that block publishing; the rest are reported only
         "tolerance_polygon_sqft": tolerance,
         "fields": fields,
         "consistency": {
