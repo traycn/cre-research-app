@@ -299,7 +299,7 @@
       const set = (key, html) => { const el = $(`fact-${ci}-${key}`); if (el) el.innerHTML = html; };
       const recs = recordsFor(c);
       const recHtml = recs.map((r) => `<div>${esc(r.text)}${link(r.url)} <span class="muted">${esc(r.note)}</span></div>`).join("");
-      if (!c.apn) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); set("records", recHtml); return; }
+      if (!c.apn && !(f.geocoded && f.x != null)) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); set("records", recHtml); return; }
       set("records", recHtml || `<span class="muted">none found</span>`);
       if (f.not_found) {
         set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
@@ -415,10 +415,12 @@
     const s = grid.subject.facts;
     if (!s || s.x == null) return null;
     const ptype = grid.property_type, now = Date.now(), out = [];
-    const add = (value, label, kind, rec, date, priceText, size) => {
+    const add = (value, label, kind, rec, date, priceText, size, activeUntil) => {
       const pt = pointOf(rec); if (!pt) return;
       const d = miles(s, pt); if (d == null) return;
-      const years = date ? (now - Date.parse(date)) / 3.156e10 : 3;
+      // A lease still in force is current, however long ago it started.
+      const active = activeUntil && Date.parse(activeUntil) > now;
+      const years = active ? 0 : date ? (now - Date.parse(activeUntil || date)) / 3.156e10 : 3;
       const sizeTerm = size && s.lot_sf ? Math.abs(Math.log(size / s.lot_sf)) : 0.5;
       const score = d + 0.4 * Math.max(0, years) + 1.5 * sizeTerm;
       out.push({ value, label, kind, d, date, priceText, score, rec });
@@ -430,7 +432,7 @@
       add("sale:" + r.id, `${r.address}, ${r.city_line.split(",")[0]}`, "recorded sale", r, r.sale_date, r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "", (r.parcel && r.parcel.sf) || r.land_sf_from_acreage));
     if (!ptype || ptype === "office") gsaDb.forEach((r) =>
       add("gsa:" + r.id, `${r.name || "Federal lease"}, ${r.address}, ${r.city}`, r.rent_per_rsf ? "lease" : "federal lease", r, r.effective,
-        r.rent_per_rsf ? `$${r.rent_per_rsf}/RSF` : `${n0(r.rsf)} RSF`, r.rsf));
+        r.rent_per_rsf ? `$${r.rent_per_rsf}/RSF` : `${n0(r.rsf)} RSF`, r.rsf, r.expiration));
     cmbsDb.filter((r) => !ptype || !TYPE_RX[ptype] || TYPE_RX[ptype].test(r.property_type || "")).forEach((r) =>
       add("cmbs:" + r.id, `${r.property_name}, ${r.city || ""}`, "CMBS loan", r, r.filed, r.uw_egi_per_sf != null ? `$${r.uw_egi_per_sf}/SF rev` : "", null));
     const taken = new Set(grid.comps.map((c) => c.comp_ref ? "comp:" + c.comp_ref.id : c.record_ref ? c.record_ref.kind + ":" + c.record_ref.id : ""));
