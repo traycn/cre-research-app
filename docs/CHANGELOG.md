@@ -4,6 +4,17 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: CMBS monthly servicer data from ABS-EE (PR D)
+
+**What changed**
+- New `pipeline/sources/cmbs_abs.py` (D-26): ABS-EE discovery through the SEC submissions API, yearly snapshots (latest, −12, −24, −36 months), Exhibit 102 parsing (namespace-agnostic), county filter, record matching and per-accession cache. `meta.cmbs.monthly` holds stats; `cmbs_monthly_reference` is gated.
+- `cmbs.py`: 8 more FTS queries by county city; city fallback when the annex has no county column.
+- Site: the CMBS table gains a "Latest servicer report" column (NOI, revenue, occupancy, period and length, loan balance and status, NOI trend by reporting period, ABS-EE link). The card and grid show the latest servicer figures.
+- Finding: Courtyard Marriott Goleta's 2026-11 ABS-EE reports NOI $4,713,923 on revenue $9,899,622 for Jan–Jun 2026 (6 months), physical occupancy 86.2%, loan balance $28.0M, current.
+- Tests: 140 offline (exhibit parsing against hand-read values, snapshot picking, matching, city fallback, build attach and reference gate). Headless Chrome: CMBS table aligned, servicer cell and card line render, no page errors.
+
+---
+
 ## 2026-12-06: Suggested comps, auto-filled rows and hints in the grid (PR C)
 
 **What changed**
