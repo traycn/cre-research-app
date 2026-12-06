@@ -103,3 +103,9 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Sources that stay:* CMBS (year built, NRA) for loan-backed properties and the submitted comp form.
 - *Privacy rule:* that parcel master also contains **owner names and mailing addresses**. Any future adapter on it must request explicit non-personal `outFields` only (never `*`), and owner data is never fetched or published.
 - *Next:* the same layer (and the city's AUD/ODDS layers) carries city **zoning** and general-plan designation by APN, the next build target.
+
+**D-22 (2026-12-05), Accepted.** City of Santa Barbara zoning comes from the City's GIS portal parcel master (`AccelaParcelMasterTestOct2026`, falling back to `AccelaParcelMasterTEST` when the City renames it): `zone`, `luDesignations` (General Plan / Local Coastal Plan designation) and `czJurisdiction`, joined by APN. About 29,000 City parcels are covered.
+- *Privacy:* only those four fields (plus APN) are ever requested. `outFields` is explicit, never `*`, and a guard rejects owner/mailing field names, because the layer also holds owner names and mailing addresses (D-21).
+- *Verification:* hand-read reference parcels (`tests/reference/zoning_reference.json`: C-G downtown, R-MH, and a Goleta parcel with no City zoning) are gated as `zoning_reference`, and a live test re-reads them. The build reports agreement with the City's AUD Multi-Unit Analysis layer (`meta.zoning.cross_check`; not gated, since the two are maintained separately).
+- *Display:* the parcel card shows "Zoning (City of Santa Barbara)", General Plan and Coastal Zone, with a source link to the zoning fields only. The grid has a zoning fact row.
+- *Gap:* unincorporated County zoning (County Planning & Development) and the zoning of other cities (Goleta, Carpinteria, Santa Maria, Lompoc…) aren't published as public data services that were found. Those parcels show "outside City zoning data".

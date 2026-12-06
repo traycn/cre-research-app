@@ -4,6 +4,24 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: City of Santa Barbara zoning by APN
+
+**What changed**
+- PR #12 (Comps table layout fix) merged as 32492d6; deploy 47623344196 passed. Verified live: all five Comps tables lay out as tables.
+- New `pipeline/sources/city_zoning.py`: City zoning, General Plan designation and Coastal Zone flag by APN from the City's parcel master, zoning fields only (D-22). It falls back to an older copy of the layer, and cross-checks against the City's AUD layer.
+- Build: parcels gain `z`, `gp`, `cz`; `meta.zoning` (source, fields requested, counts, cross-check); gated `zoning_reference`.
+- Site: a zoning row on the parcel card (with an "outside City zoning data" note elsewhere) and a zoning fact row in the grid; `catalogs.json` regenerated.
+- Tests: 124 offline (join, fallback, outage, gate, owner-field guard; the fake server rejects any request for owner fields or `*`), plus 3 live zoning checks.
+
+**Findings**
+- The parcel master zones 29,044 City parcels (2,121 commercial or apartment); the AUD layer has 21,669; both agree on the sample checked (039-051-022 R-MH).
+- Unincorporated county zoning isn't available as a public service: a county services directory that once listed "Detailed_Zoning" layers is now empty, and databasin only has overlays and old shapefiles.
+
+**Follow-ups**
+- Find county and other cities' zoning (ask County P&D GIS for a public service?).
+
+---
+
 ## 2026-12-05: Fix Comps page table layout
 
 **What changed**

@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (Comps table layout fix)
+Last updated: 2026-12-05 (City zoning)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -16,7 +16,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - **Live site:** https://traycn.github.io/cre-research-app/. Search by APN or address. The property card shows lot size (GIS polygon and assessor acreage), county land use, FEMA flood zone (live), a parcel outline map (live) and an assessor-record link. There's also a data-quality table and deep links (`#apn=071-220-016`).
 - **Nightly build:** `pipeline/build.py` runs in the `Deploy site` workflow (11:23 UTC). It writes `site/data/{parcels,meta,quality}.json`, which aren't committed. It won't publish if golden parcels go missing or stop matching.
 - **Source adapters:** county GIS parcel layer (South Coast), assessor detail page (countywide), FEMA NFHL.
-- **Tests:** 119 offline tests (CI, including Python/JS grid parity) and 37 live checks plus a full build check (Verify, weekly and manual).
+- **Tests:** 124 offline tests (CI, including Python/JS grid parity) and 40 live checks plus a full build check (Verify, weekly and manual).
 - **Workflows:** `ci.yml`, `verify.yml` (verify + build-check), `pages.yml` (build + deploy, nightly). All on Node 24 actions.
 - **Comparison grid:** `pipeline/grid.py` + `site/grid-engine.js` (parity-tested), feature catalogs for office, industrial, retail and multifamily, and `site/grid.html` (editable, CSV/JSON/print). Sample: `site/grids/irem-sample.json`.
 - Comp submission issue form; `CLAUDE.md` and the docs.
@@ -31,7 +31,8 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 | Countywide parcel polygons | **Gap:** other countywide layers need a token |
 | Opportunity Zones (CDFI lists 2018 + 2027, IRS notices) | Built; matched by 2010/2020 TIGER tracts; gated |
 | Census ACS demographics (2020 tracts) | Built; newest 5-year release; not gated |
-| City and county zoning | **Next.** City zoning + general plan by APN found in the City of SB GIS portal parcel master (AccelaParcelMasterTestOct2026; also AUD/ODDS layers). Request explicit fields only: the layer holds owner names (D-21) |
+| City of Santa Barbara zoning | Built (D-22): zone, General Plan, Coastal Zone by APN (~29k City parcels); zoning fields only; gated reference |
+| County / other cities' zoning | **Gap:** no public data service found |
 | Rate per SF | Built (D-20): lease comps, CMBS EGI/NOI/value per SF or unit, sale $/bldg SF, $/land SF; Comps page summary |
 | Commercial year built / building SF | **No free source** (D-21); CMBS and submitted comps only |
 | Comp submissions (GitHub Issue form) | Built; comps.json + comps page + grid loader; empty until submitted |
@@ -56,6 +57,6 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 
 ## Next step
 0. Owner: submit a few lease comps through the form (no free public source of rents).
-1. City and county zoning by APN (city layer found; county unincorporated zoning to locate).
+1. County (unincorporated) and other cities' zoning: no public service found; consider asking County P&D GIS.
 2. North county parcel polygons; office/retail/industrial sale prices.
 3. Hand-verify more golden parcels (the build gate gets stronger with each).
