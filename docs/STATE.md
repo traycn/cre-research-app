@@ -20,14 +20,15 @@ Milestone 1 (skeleton) is done. Milestone 2 (parcels plus golden-parcel verifica
 
 ## Setup status
 - `CENSUS_API_KEY` secret: set
-- First Verify run (47598672606): the reference parcel passed all checks; 8 north county and Carpinteria parcels failed because they are outside the GIS layer's coverage (fixed in this update, re-run pending)
+- First Verify run (47598672606): the reference parcel passed; 8 north county and Carpinteria parcels failed (outside GIS layer coverage)
+- Verify run on branch `fix/countywide-parcel-coverage` (47599105832): **30/30 passed**, no Node 20 warnings. Merge to `main` pending
 - GitHub Pages source = GitHub Actions: confirm in repo settings
 
 ## Data sources: status
 | Source | Status |
 | --- | --- |
 | County GIS parcel layer | Working; South Coast only (~53.5k of ~133k parcels) |
-| Assessor detail page | Parser written and tested offline; live check pending |
+| Assessor detail page | Working countywide; live check passing on 071-220-016 and 125-101-014 |
 | FEMA NFHL | Working (reference parcel = zone X) |
 | Countywide parcel polygons | **Gap:** other countywide layers found need a token |
 | Census ACS + geocoder | To do (milestone 3) |
@@ -42,6 +43,6 @@ Milestone 1 (skeleton) is done. Milestone 2 (parcels plus golden-parcel verifica
 - Each county and city source's redistribution terms (`DATA-LICENSES.md`)
 
 ## Next step
-1. Push this update and re-run **Verify against primary sources**; expect all 26 parcels to pass.
+1. Merge `fix/countywide-parcel-coverage` into `main`.
 2. Fill in expected values for the remaining 24 golden parcels.
 3. Add a per-field match-rate report to the Verify workflow.

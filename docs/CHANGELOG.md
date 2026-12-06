@@ -21,8 +21,11 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 - The county use for 071-220-016 is "Nurseries, Greenhouses", which explains Crexi's "Agricultural" sub type despite IG zoning.
 - 071-220-016's last transfer was 1982 (Prop 13 base). Net assessed value is $677,071, far below market.
 
+**Result**
+- Verify run 47599105832 on the fix branch: 30/30 live tests passed (all 26 parcels found; both verified parcels match), with no Node 20 deprecation warning.
+
 **Follow-ups**
-- Re-run Verify and confirm all 26 parcels pass.
+- Merge the fix branch into `main`.
 - Find a countywide public parcel-polygon source, or request one from the county.
 - Fill in expected values for the remaining 24 golden parcels.
 
