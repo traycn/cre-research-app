@@ -4,6 +4,28 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Comparison grid engine (IREM p. 33 method, p. 41 layout)
+
+**What changed**
+- `pipeline/grid_features.py`: feature catalogs for office (the IREM p. 41 rows), industrial, retail and multifamily, with a comparison kind and likely source per feature. Rating scale per the handbook. Exported to `site/grids/catalogs.json`, with a test that keeps the two identical.
+- `pipeline/grid.py`: the grid engine. Effective rent from parts, reconciliation errors, sign-rule checks, at least 3 comps, market rent (average, median, range), gross potential income, CSV export in the p. 41 layout, strict save validation, CLI.
+- `site/grid-engine.js`: the browser twin of the engine. `tests/grid_parity.js` and a pytest parity test check that both give identical results on 4 grid variants. Found and fixed a 1-cent rounding difference (19.125); both now round half up.
+- `site/grid.html`, `grid.js`, `grid.css`: an editable grid in the p. 41 layout. Start from the IREM sample or a new office, industrial, retail or multifamily grid; add or remove comps; live totals and issue highlighting; market rent and gross potential income; CSV and JSON download, open JSON, print. Drafts are kept in the browser only. Linked from the home page.
+- `site/grids/irem-sample.json`: the handbook's p. 41 sample, transcribed as printed, with provenance notes.
+- CI checks all site JavaScript files. Decision D-11.
+
+**Results**
+- The engine reproduces the handbook: totals −$2.25 / −$1.75 / +$3.50, adjusted $15.75 / $17.25 / $19.50, market rent **$17.50**. It flags the sample's 3 effective-rent mismatches ($12/$13/$13 base vs $18/$19/$16 effective with blank parts). All of the sample's adjustments agree with its ratings. With pass-throughs of $6/$6/$3 the grid reconciles and saves.
+- Offline tests: 39 passed. Headless render: totals, reconciliation, a wrong-direction flag and a new industrial grid all work, with no script errors.
+
+**Follow-ups**
+- Link grids to parcels (pre-fill objective features such as age, lot SF, zoning, flood and OZ from the search data, with sources).
+- Record rater and date per rating; photos per comp.
+- Shared grid storage, and comp intake from the issue form into grids.
+- Opportunity Zones (milestone 3).
+
+---
+
 ## 2026-12-05: Search MVP merged and live
 
 **What changed**

@@ -37,3 +37,10 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 
 **D-10 (2026-12-05), Accepted.** The nightly build refuses to publish (and the previous site stays live) if any South Coast golden parcel is missing from the build, or any hand-verified address or lot SF stops matching. Land use is reported but not gated, because its layer is optional.
 - *Why:* A bad pull from a county server should never replace a good site.
+
+**D-11 (2026-12-05), Accepted.** Market rent comes from an IREM comparison grid (Management Plan Handbook pp. 33–34, layout p. 41): effective rent = base − concessions + pass-throughs + tenant-paid improvements; per-feature dollar adjustments (inferior comp → positive, superior → negative); market rent = average adjusted effective rent; × rentable SF or units = gross potential income.
+- *Ratings:* the handbook's 5-point scale (poor, fair, good, very good, excellent), with "great" treated as "very good".
+- *Integrity:* every total is recomputed from its parts. A reported effective rent that doesn't equal its parts is an error, wrong-direction adjustments are errors, and equal-rated adjustments are warnings.
+- *One engine, two runtimes:* `pipeline/grid.py` and `site/grid-engine.js`, kept identical by a parity test. Money rounds half away from zero.
+- *Why:* this is the method the user specified and the format brokers expect. The handbook's own sample is the reference test, and the grid catches the sample's base-vs-effective rent inconsistency.
+- *Consequences:* ratings and dollar adjustments are analyst judgment until enough verified lease comps exist for a model to suggest them. Grids are saved as JSON files the user downloads; there's no shared storage yet.

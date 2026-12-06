@@ -22,4 +22,4 @@ jobs:
       - name: Offline tests
         run: pytest -v
       - name: Check site JavaScript
-        run: node --check site/app.js
+        run: for f in site/*.js; do node --check "$f"; done
