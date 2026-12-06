@@ -233,8 +233,8 @@ def fetch_window(session, start: dt.date, end: dt.date, pause: float = PAUSE_S) 
 
 
 def collect(session, years: int | None = None, today: dt.date | None = None) -> dict:
-    """Recorded income-property sales for the last `years` years (default 3, env SALES_YEARS)."""
-    years = years or int(os.environ.get("SALES_YEARS", "3"))
+    """Recorded income-property sales for the last `years` years (default 10, env SALES_YEARS)."""
+    years = years or int(os.environ.get("SALES_YEARS", "10"))
     today = today or dt.date.today()
     CACHE.mkdir(parents=True, exist_ok=True)
     records, per_window, all_rows = [], [], 0

@@ -162,9 +162,11 @@
       return field("Zoning (City of Santa Barbara)", `<strong>${esc(p.z)}</strong>${p.gp ? ` · General Plan: ${esc(p.gp)}` : ""}${p.cz ? " · Coastal Zone" : ""}`, src,
         "City parcel master (zoning fields only). Verify with City Planning before relying on it.");
     };
-    const saleFields = () => (salesByApn.get(p.a) || []).slice(0, 2).map((r) => field("Recorded sale (county)",
+    const saleFields = () => (salesByApn.get(p.a) || []).slice(0, 3).map((r) => field("Recorded sale (county)",
       `${r.est_sale_price != null ? "$" + num(r.est_sale_price) : "no price"}${r.price_per_land_sf_polygon != null ? ` ($${num(r.price_per_land_sf_polygon, 2)}/land SF)` : r.price_per_land_sf != null ? ` ($${num(r.price_per_land_sf, 2)}/land SF)` : ""}${r.price_per_building_sf != null ? ` · $${num(r.price_per_building_sf, 2)}/bldg SF` : ""} · ${esc(r.sale_date)} · ${esc(r.property_use)}${r.problems && r.problems.length ? ` <span class="muted">(${esc(r.problems.join("; "))})</span>` : ""}`,
-      r.assessor_url, "County Recent Sales search; price estimated from transfer tax."));
+      r.assessor_url, "County Recent Sales search; price estimated from transfer tax." +
+        (r.prior_sale ? ` Previous sale $${num(r.prior_sale.price)} on ${r.prior_sale.date}${r.prior_sale.annualized_pct != null ? ` (${r.prior_sale.annualized_pct > 0 ? "+" : ""}${r.prior_sale.annualized_pct}%/yr)` : ""}.` : "") +
+        (r.cmbs_ids && r.cmbs_ids.length ? " Also has a CMBS loan record." : "")));
     const ozField = (key) => {
       const st = ozStatus(p, key);
       const label = key === "2027" ? "Opportunity Zone (2027–2036)" : "Opportunity Zone (2018)";
@@ -274,6 +276,10 @@
       tract_2010: "2010 census tract matches Census geocoder",
       tract_2020: "2020 census tract matches Census geocoder",
       oz_lists: "OZ lists match IRS notices (2018, 2027)",
+      cmbs_reference: "CMBS parser matches hand-read filing",
+      sales_reference: "County sales match hand-read rows",
+      zillow_reference: "Zillow values within 2% of hand-read (reported)",
+      zoning_reference: "City zoning matches hand-read parcels",
     };
     $("q-rows").innerHTML = Object.entries(q.fields).map(([k, f]) => {
       const rate = f.match_rate == null ? "—" : `${num(f.match_rate * 100, 0)}%`;
@@ -287,6 +293,12 @@
       `acreage differs from GIS polygon by >10%: ${num(c.acreage_vs_polygon_gap_over_10pct)} of ${num(c.acreage_vs_polygon_compared)} · ` +
       `no county land use: ${num(c.missing_land_use)}` +
       (c.missing_tract_2020 != null ? ` · no 2020 tract: ${num(c.missing_tract_2020)}` : "");
+    const d = meta && meta.drift;
+    if (d && d.checks && d.checks.length) {
+      const bad = d.checks.filter((x) => x.level !== "ok");
+      $("q-consistency").textContent += ` · Compared with the previous live build (${new Date(d.compared_to).toLocaleDateString()}): ` +
+        (bad.length ? bad.map((x) => `${x.metric.replace(/_/g, " ")} ${num(x.previous)} → ${num(x.current)}`).join("; ") : `all ${d.checks.length} source counts within limits`);
+    }
   }
 
   // ---------- events ----------

@@ -59,7 +59,7 @@
       <td class="num">${r.appraised_value_per_sf != null ? m2(r.appraised_value_per_sf) : r.appraised_value_per_unit != null ? "$" + n0(r.appraised_value_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis || r.unit_of_measure))}</span>` : ""}</td>
       <td class="num">${r.purchase_price ? "$" + n0(r.purchase_price) : ""}</td>
       <td class="label">${esc(r.largest_tenant && !/^(NAP|N\/A)$/i.test(r.largest_tenant) ? r.largest_tenant : "")}</td>
-      <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}${(r.checks || []).map((c) => `<div class="issue warning">${esc(c)}</div>`).join("")}${r.also_in && r.also_in.length ? `<div class="muted small">also in ${r.also_in.map((a) => esc(a.deal)).join(", ")}</div>` : ""}</td></tr>`).join("");
+      <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}${(r.checks || []).map((c) => `<div class="issue warning">${esc(c)}</div>`).join("")}${r.also_in && r.also_in.length ? `<div class="muted small">also in ${r.also_in.map((a) => esc(a.deal)).join(", ")}</div>` : ""}${r.sale_ids && r.sale_ids.length ? `<div class="muted small">${r.sale_ids.length} recorded sale${r.sale_ids.length > 1 ? "s" : ""} of this property</div>` : ""}</td></tr>`).join("");
     $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="16">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
     const m = meta && meta.cmbs;
     $("cmbs-status").textContent = m ? `${list.length} of ${m.records} records · ${m.filings_searched} filings searched · ${m.matched_to_parcel} matched to a South Coast parcel · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "CMBS data not in this build.";
@@ -114,7 +114,9 @@
       <td class="num">${m2(perLand)}</td><td class="num">${n0(r.building_sf)}</td><td class="num">${m2(r.price_per_building_sf)}</td>
       <td class="label">${esc(r.year_built || "")}</td>
       <td class="label">${esc(r.doc_type)}${r.pct_reappraisable != null && r.pct_reappraisable < 100 ? ` · ${r.pct_reappraisable}%` : ""}</td>
-      <td class="label small">${(r.problems || []).map((p) => `<div class="issue warning">${esc(p)}</div>`).join("")}</td></tr>`;
+      <td class="label small">${(r.problems || []).map((p) => `<div class="issue warning">${esc(p)}</div>`).join("")}` +
+        (r.prior_sale ? `<div class="muted">prior sale $${n0(r.prior_sale.price)} (${esc(r.prior_sale.date)})${r.prior_sale.annualized_pct != null ? `, ${r.prior_sale.annualized_pct > 0 ? "+" : ""}${r.prior_sale.annualized_pct}%/yr` : ""}</div>` : "") +
+        (r.cmbs_ids && r.cmbs_ids.length ? `<div class="muted">has CMBS loan record</div>` : "") + `</td></tr>`;
     }).join("");
     $("sales").innerHTML = head + (rows || `<tr><td class="label" colspan="12">No recorded sales${t || k || arms ? " match these filters" : ""}.</td></tr>`);
     const m = meta && meta.sales;

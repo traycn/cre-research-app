@@ -4,6 +4,18 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: 10-year sales, record linking, drift checks (PR A of the owner-approved plan)
+
+**Context.** The owner asked for everything I can do without them, done in sequence: (A) 10-year sales, record linking, drift checks; (B) north county facts via the Census geocoder; (C) suggested comps, auto-filled grid rows, adjustment hints; (D) CMBS monthly loan data; (E) government lease records; (F) a visual check after deploy and more golden parcels.
+
+**What changed (PR A)**
+- PR #13 (City zoning) merged as 976b1c0; deploy 47624311587 passed; zoning agrees with the City's AUD layer on 21,579 of 21,629 parcels (99.8%).
+- Sales lookback 3 → 10 years (D-23). New `pipeline/linking.py`: repeat sales with annualized change, and sales ↔ CMBS links. New `pipeline/drift.py`: compares counts with the live build; a parcel drop over 5% blocks publishing, other drops warn.
+- Site: the sales table and parcel card show prior sale and appreciation, plus CMBS links; the CMBS table shows linked sales; the data-quality panel labels all reference checks and shows the drift summary.
+- Tests: 129 offline (repeat-sale CAGR and the short-gap rule, APN/address linking with a city guard, drift levels, build drift against a fake live meta, `main` refusing to publish on parcel drift).
+
+---
+
 ## 2026-12-05: City of Santa Barbara zoning by APN
 
 **What changed**

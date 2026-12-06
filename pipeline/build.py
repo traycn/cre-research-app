@@ -21,6 +21,7 @@ import time
 
 import requests
 
+from pipeline import drift, linking
 from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning
 
 PARCEL_LAYER = (
@@ -266,6 +267,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     session.headers.setdefault("User-Agent", USER_AGENT)
     out_dir.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
+    previous_meta = drift.fetch_previous(session, os.environ.get("LIVE_SITE_URL", drift.DEFAULT_SITE))
 
     t_parcels = now_iso()
     parcels = fetch_parcels(session, limit)
@@ -348,7 +350,6 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         r["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20")}
         if p and p.get("sf") and r.get("est_sale_price"):
             r["price_per_land_sf_polygon"] = round(r["est_sale_price"] / p["sf"], 2)
-    (out_dir / "sales.json").write_text(json.dumps((sales_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
 
     # Zillow Research market indexes (optional; context only, D-18).
     zillow_data = None
@@ -382,6 +383,10 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         r["address_key"] = key
         r["apn"] = apns[0] if len(apns) == 1 else None
         r["apn_candidates"] = apns if len(apns) > 1 else []
+    sales_records = (sales_data or {}).get("records", [])
+    repeat_links = linking.link_repeat_sales(sales_records)
+    loan_links = linking.link_sales_cmbs(sales_records, (cmbs_data or {}).get("records", []))
+    (out_dir / "sales.json").write_text(json.dumps(sales_records, separators=(",", ":")), encoding="utf-8")
     (out_dir / "cmbs.json").write_text(json.dumps((cmbs_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
 
     parcels.sort(key=lambda p: p["a"])
@@ -427,6 +432,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "rows_read": sales_data["rows_read"], "years": sales_data["years"], "windows": sales_data["windows"],
             "uses": sorted(sbc_sales.INCOME_USES), "source": sales_data["source_url"], "retrieved_at": t_sales,
             "price_basis": sales_data["price_basis"],
+            "repeat_sales_linked": repeat_links, "cmbs_links": loan_links,
             "note": "County search covers residential uses only; office, retail and industrial sales are not published there."},
         "zillow": None if zillow_data is None else {
             "attribution": zillow_data["attribution"], "source_page": zillow_data["source_page"],
@@ -445,6 +451,10 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         },
         "warnings": warnings,
     }
+    meta["drift"] = drift.compare(previous_meta, meta)
+    for c in meta["drift"]["checks"]:
+        if c["level"] == "warning":
+            warnings.append(f"Drift: {c['metric']} fell from {c['previous']} to {c['current']} ({c['change_pct']}%) since the live build")
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     quality = quality_report(parcels, oz_lists=oz_lists, cmbs_records=(cmbs_data or {}).get("records"),
@@ -502,7 +512,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {name}: {f['matched']}/{f['compared']}")
     for w in m["warnings"]:
         print(f"::warning::{w}")
-    failures = [] if args.limit else gate_failures(q)
+    failures = [] if args.limit else gate_failures(q) + [
+        f"drift: {c['metric']} fell from {c['previous']} to {c['current']} ({c['change_pct']}%)"
+        for c in m.get("drift", {}).get("checks", []) if c["level"] == "gate"]
     for r in failures:
         print(f"::error::Quality gate: {r}")
     return 1 if failures else 0
