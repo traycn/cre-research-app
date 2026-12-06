@@ -4,6 +4,28 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: CMBS live; county recorded sales (sale comps)
+
+**What changed**
+- The owner added the `SEC_USER_AGENT` secret. Deploy run 47609851042 built with **0 warnings**; `cmbs_reference` passes 1/1, and the live Comps page shows **22 CMBS records** (5 matched to a South Coast parcel).
+- New `pipeline/sources/sbc_sales.py`: reads the county Assessor's **Recent Sales** search by replaying its ASP.NET form (GET for state, POST per 6-month window, follow Next to the last page). It keeps apartment (2–4 and 5+ units) and vacant residential land sales for 3 years, with the county's transfer-tax price estimate, deed type, % reappraisable, $/land SF and arm's-length flags. Finalized windows are cached (D-17).
+- Build: writes `site/data/sales.json` (joined to parcels by APN, with $/land SF on the GIS polygon); `meta.sales`; new gated `sales_reference` check.
+- Site: a "Recorded sales (County Assessor)" table on the Comps page (type filter shared; "priced, full-interest grant deeds only" on by default); live-check covers `sales.json`.
+- Workflows: `actions/cache` for `.cache/sales` in Deploy and Verify build-check.
+- Tests: 100 offline (real captured results page, postback paging, a pager that stops advancing, column-change detection, windows, caching, build join, outage warning, gate); 4 new live tests (reference sales re-read live; assessor transfer date ≥ sale date).
+
+**Findings (browser test, 2026-12-05)**
+- The county search covers residential uses only (single family, condo, mobile home, 2–4 units, 5+ units, vacant residential land). Office, retail and industrial sales aren't published there.
+- Jun–Nov 2026: 699 countywide rows, of which 476 priced; 25 were 2–4 or 5+ unit buildings. Examples: 160 Ash Ave, Carpinteria, 5+ units, $4,850,000 (6/12/2026); 406 Ellwood Beach Dr, Goleta, 5+ units, $3,235,000 (7/21/2026). History is available back to at least 2016.
+- Year built and SF are filled for houses and condos but usually blank for apartment buildings.
+
+**Follow-ups**
+- Find a sale source for office, retail and industrial (none free found yet; submitted comps and CMBS cover them for now).
+- Consider a parcel-card "last recorded sale" row and loading sales into the comparison grid.
+- Dedupe CMBS records that repeat the same property across filings (e.g. Santa Maria - Skyway Dr).
+
+---
+
 ## 2026-12-05: CMBS loan records from SEC EDGAR
 
 **What changed**

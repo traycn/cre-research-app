@@ -43,7 +43,7 @@ def check(base: str, expect_generated_at: str | None, wait_s: int = 600, session
         time.sleep(15)
 
     for page, marker in (("", "CRE Research"), ("grid.html", "Comparison grid"), ("comps.html", "Comps"),
-                         ("grids/catalogs.json", "catalogs"), ("data/comps.json", "["), ("data/cmbs.json", "[")):
+                         ("grids/catalogs.json", "catalogs"), ("data/comps.json", "["), ("data/cmbs.json", "["), ("data/sales.json", "[")):
         r = s.get(base + page, timeout=30)
         if r.status_code != 200 or marker not in r.text:
             problems.append(f"{page or 'index.html'}: HTTP {r.status_code}, marker {marker!r} {'missing' if r.ok else ''}")
