@@ -106,3 +106,18 @@ jobs:
       - name: Check the live site serves this build
         run: python -m pipeline.livecheck "${{ needs.deploy.outputs.page_url }}" --expect-generated-at "${{ needs.build.outputs.generated_at }}" --expect-version "${GITHUB_SHA::7}"
 
+
+  visual-check:
+    needs: [deploy, live-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Render the live site and check what a person sees
+        run: python -m pipeline.visualcheck --base "${{ needs.deploy.outputs.page_url }}" --expect-version "${GITHUB_SHA::7}"
