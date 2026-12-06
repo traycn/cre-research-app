@@ -107,6 +107,7 @@ FACT_ROWS = [
     {"key": "lot_sf", "label": "Lot size, GIS polygon (SF)", "source": "County assessor GIS parcel layer"},
     {"key": "acreage", "label": "Assessor acreage (ac)", "source": "County assessor GIS parcel layer"},
     {"key": "land_use", "label": "County land use", "source": "County assessor public parcel layer"},
+    {"key": "zoning", "label": "Zoning (City of Santa Barbara)", "source": "City of Santa Barbara parcel master (zoning fields only)"},
     {"key": "flood_zone", "label": "FEMA flood zone", "source": "FEMA National Flood Hazard Layer"},
     {"key": "oz_2018", "label": "Opportunity Zone, 2018 designation", "source": "CDFI Fund list / IRS Notice 2018-48 (2010 tracts)"},
     {"key": "oz_2027", "label": "Opportunity Zone, 2027-2036 designation", "source": "CDFI Fund list / IRS Notice 2026-67 (2020 tracts)"},

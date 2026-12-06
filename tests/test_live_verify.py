@@ -134,3 +134,23 @@ def test_zillow_reference_within_tolerance(exp, http, tmp_path, monkeypatch):
     got = dict(s["series"]).get(exp["month"])
     assert got is not None
     assert abs(got - exp["value"]) <= ZREF["tolerance_pct"] / 100 * exp["value"]
+
+
+# City of Santa Barbara zoning: hand-read reference parcels must match the live parcel master
+# (zoning fields only; the layer also holds owner data, which is never requested).
+from pipeline import build as _build  # noqa: E402
+from pipeline.sources import city_zoning as _cz  # noqa: E402
+
+ZONING_REF = _json.loads((_pathlib.Path(__file__).parent / "reference" / "zoning_reference.json").read_text())["records"]
+
+
+@pytest.fixture(scope="module")
+def live_zoning(http):
+    return _cz.fetch(http, _build.fetch_all)
+
+
+@pytest.mark.parametrize("exp", ZONING_REF, ids=[e["apn"] for e in ZONING_REF])
+def test_city_zoning_matches_reference(exp, live_zoning):
+    got = live_zoning["parcels"].get(exp["apn"], {})
+    assert (got.get("z"), got.get("gp")) == (exp["z"], exp["gp"])
+    assert all("owner" not in f.lower() and "mail" not in f.lower() for f in live_zoning["fields"])
