@@ -4,6 +4,15 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Visual check after deploy; 22 more hand-verified golden parcels (PR F)
+
+**What changed**
+- New `pipeline/visualcheck.py` and a `visual-check` job in `pages.yml` (D-28): headless Chromium on the live site checks the card, the data-quality panel, all Comps tables (alignment, label cells), the grid sample ($17.50), subject facts and Suggest comps, plus JS errors and script version. Run locally against a tiny fake build, it correctly flagged the expected problems (missing golden parcels, too few rows).
+- `tests/golden_parcels.csv`: 24 of 26 verified (was 2), each against the assessor detail page, and South Coast ones also against the GIS layer and FEMA. 073-150-002 and 155-170-065 are left unverified with reasons. Live verification tests grow accordingly.
+- Tests: 144 offline; 94 live checks collected.
+
+---
+
 ## 2026-12-06: Federal leases from GSA IOLP (PR E)
 
 **What changed**
