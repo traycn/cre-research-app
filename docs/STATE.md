@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-06 (north county geocoding)
+Last updated: 2026-12-06 (grid suggestions and hints)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -9,7 +9,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Milestone 1 (skeleton): done.
 - Milestone 2 (parcels + verification): in progress; 2 of 26 golden parcels are hand-verified.
 - Milestone 4 (site): first version **live** for the South Coast (PR #1 merged; deploy run 47600417571).
-- Comparison grid (IREM pp. 33–34, p. 41 layout): live; reproduces the handbook sample ($17.50). Columns link to parcels by APN (sourced facts, live flood zone, distance), record rater and date, and show any county sale or CMBS loan; a column can be loaded from a submitted comp (with rent) or a sale/CMBS record (facts only, D-19).
+- Comparison grid (IREM pp. 33–34, p. 41 layout): live; reproduces the handbook sample ($17.50). Columns link to parcels by APN (sourced facts, live flood zone, distance), record rater and date, and show any county sale or CMBS loan; a column can be loaded from a submitted comp (with rent) or a sale/CMBS record (facts only, D-19). Suggest comps, auto-filled objective rows and non-binding hints (D-25).
 - Milestone 3 (Census demographics, Opportunity Zones): done. Comps: submission form (empty until used), CMBS income comps (live, 22 records) and county recorded sales (apartments and land).
 
 ## What exists
@@ -56,7 +56,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-In progress (owner-approved plan, 2026-12-06): A and B done → C suggested comps and auto-filled grid rows → D CMBS monthly data → E government leases → F visual deploy check and golden parcels.
+In progress (owner-approved plan, 2026-12-06): A, B, C done → suggested comps and auto-filled grid rows → D CMBS monthly data → E government leases → F visual deploy check and golden parcels.
 
 0. Owner: submit a few lease comps through the form (no free public source of rents).
 1. County (unincorporated) and other cities' zoning: no public service found; consider asking County P&D GIS.

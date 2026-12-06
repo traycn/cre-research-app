@@ -4,6 +4,15 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Suggested comps, auto-filled rows and hints in the grid (PR C)
+
+**What changed**
+- Grid: a **Suggest comps** button (ranked candidates with distance, date and figure; "Add" loads one); auto-filled retail trade area income from ACS; a "Near major transit (City)" fact row; and a hints panel (Zillow-based time adjustment for dated lease comps, county repeat-sale appreciation for sale records, and a list of auto-filled cells) that never changes the math (D-25).
+- The zoning adapter also reads the City's `majorTransit` flag (non-personal; parcels gain `mt`). The column-loading code became one `applyPick` function, used by both the picker and the suggestions.
+- Tests: 135 offline (transit flag through the build). Headless Chrome against a local build: suggestions rank the lease first and exclude the subject's own sale; adding it fills name and base rent; the ZORI hint computes the $ adjustment; the retail subject auto-fills trade area income; no page errors.
+
+---
+
 ## 2026-12-06: North county facts via the Census Geocoder (PR B)
 
 **What changed**
