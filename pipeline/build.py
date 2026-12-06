@@ -20,6 +20,8 @@ import time
 
 import requests
 
+from pipeline.sources import census_tracts, qoz
+
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
     "ParcelBaseMap/FeatureServer/0/query"
@@ -33,6 +35,8 @@ TIMEOUT = 60
 RETRIES = 3
 USER_AGENT = "cre-research-app data build (GitHub Actions; github.com/traycn/cre-research-app)"
 GOLDEN = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden_parcels.csv"
+QOZ_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "qoz_06083.json"
+COUNTY_PREFIX = "06083"
 
 # Short keys keep parcels.json small; meta.json documents them.
 FIELD_KEY = {
@@ -44,6 +48,8 @@ FIELD_KEY = {
     "lu": "County assessed land use",
     "x": "Centroid longitude (WGS84)",
     "y": "Centroid latitude (WGS84)",
+    "t10": "2010 census tract (last 6 digits; full GEOID = 06083 + t10)",
+    "t20": "2020 census tract (last 6 digits; full GEOID = 06083 + t20)",
 }
 
 
@@ -123,14 +129,15 @@ def _norm(text: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
 
-def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tolerance: float = 0.02) -> dict:
+def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tolerance: float = 0.02,
+                   oz_lists: dict | None = None, qoz_reference: pathlib.Path = QOZ_REFERENCE) -> dict:
     """Score the build against hand-verified golden parcels, field by field."""
     by_apn = {p["a"]: p for p in parcels}
     with golden_path.open(newline="", encoding="utf-8") as f:
         golden = [r for r in csv.DictReader(f) if r["gis_coverage"] == "south_coast"]
 
     fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
-              ("present_in_build", "situs1", "polygon_sqft", "land_use")}
+              ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists")}
 
     def score(field, apn, ok, got=None, expected=None):
         fields[field]["compared"] += 1
@@ -154,6 +161,24 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
             score("land_use", row["apn"], _norm(p.get("lu")) == _norm(row["expected_use_description"]),
                   p.get("lu"), row["expected_use_description"])
 
+    # Tract assignment is checked for every golden parcel with a geocoder-verified tract.
+    for row in golden:
+        p = by_apn.get(row["apn"])
+        if p is None:
+            continue
+        for vintage, col in (("2010", "expected_tract_2010"), ("2020", "expected_tract_2020")):
+            if row.get(col):
+                got = COUNTY_PREFIX + p[f"t{vintage[2:]}"] if p.get(f"t{vintage[2:]}") else None
+                score(f"tract_{vintage}", row["apn"], got == row[col], got, row[col])
+
+    # The CDFI spreadsheets must list exactly the county tracts printed in the IRS notices.
+    if oz_lists is not None:
+        ref = json.loads(qoz_reference.read_text(encoding="utf-8"))
+        for key in ("2018", "2027"):
+            got = sorted(oz_lists.get(key, {}).get("tracts", []))
+            exp = sorted(ref[key]["tracts"])
+            score("oz_lists", key, got == exp, got, exp)
+
     for v in fields.values():
         v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
 
@@ -171,6 +196,7 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
             "acreage_vs_polygon_compared": len(with_acreage),
             "missing_centroid": sum(1 for p in parcels if p.get("x") is None),
             "missing_land_use": sum(1 for p in parcels if not p.get("lu")),
+            "missing_tract_2020": sum(1 for p in parcels if not p.get("t20")),
         },
     }
 
@@ -196,6 +222,15 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         if p["a"] in landuse:
             p["lu"] = landuse[p["a"]]
 
+    # Census tracts (2010 and 2020) and Opportunity Zone lists. Required: failures stop the build.
+    tracts = {v: census_tracts.fetch_tracts(v, session) for v in ("2010", "2020")}
+    for p in parcels:
+        for v in ("2010", "2020"):
+            g = census_tracts.assign_tract(p.get("x"), p.get("y"), tracts[v]["tracts"])
+            if g:
+                p[f"t{v[2:]}"] = g[len(COUNTY_PREFIX):]
+    oz_lists = {k: qoz.fetch_list(k, session, COUNTY_PREFIX) for k in ("2018", "2027")}
+
     parcels.sort(key=lambda p: p["a"])
     (out_dir / "parcels.json").write_text(json.dumps(parcels, separators=(",", ":")), encoding="utf-8")
 
@@ -212,6 +247,13 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             {"name": "Santa Barbara County assessor parcels (public layer, land use)", "url": LANDUSE_LAYER,
              "retrieved_at": t_lu, "rows": len(landuse), "fields": ["lu"]},
         ],
+        "tracts": {v: {"source": tracts[v]["source_url"], "retrieved_at": tracts[v]["retrieved_at"],
+                       "count": len(tracts[v]["tracts"])} for v in tracts},
+        "oz": {k: {"label": o["label"], "period": o["period"], "tract_vintage": o["tract_vintage"],
+                   "tracts": [x[len(COUNTY_PREFIX):] for x in o["tracts"]], "source_list": o["url"],
+                   "source_notice": o["notice"], "notice_name": o["notice_name"], "retrieved_at": o["retrieved_at"]}
+               for k, o in oz_lists.items()},
+        "oz_transition_notice": qoz.TRANSITION_NOTICE,
         "live_in_browser": {
             "parcel_outline": "County GIS parcel layer, queried when a parcel is opened",
             "flood_zone": "FEMA National Flood Hazard Layer, queried at the parcel centroid when a parcel is opened",
@@ -221,14 +263,14 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    quality = quality_report(parcels)
+    quality = quality_report(parcels, oz_lists=oz_lists)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}
 
 
 # Fields that must match every hand-verified golden parcel before a build may publish.
 # land_use is reported but not gated: its layer is optional and can be down.
-GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft")
+GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists")
 
 
 def gate_failures(quality: dict) -> list[str]:

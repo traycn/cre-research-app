@@ -108,6 +108,8 @@ FACT_ROWS = [
     {"key": "acreage", "label": "Assessor acreage (ac)", "source": "County assessor GIS parcel layer"},
     {"key": "land_use", "label": "County land use", "source": "County assessor public parcel layer"},
     {"key": "flood_zone", "label": "FEMA flood zone", "source": "FEMA National Flood Hazard Layer"},
+    {"key": "oz_2018", "label": "Opportunity Zone, 2018 designation", "source": "CDFI Fund list / IRS Notice 2018-48 (2010 tracts)"},
+    {"key": "oz_2027", "label": "Opportunity Zone, 2027-2036 designation", "source": "CDFI Fund list / IRS Notice 2026-67 (2020 tracts)"},
     {"key": "distance_mi", "label": "Distance to subject (mi)", "source": "Computed from parcel centroids"},
 ]
 RATING_MAX_AGE_DAYS = 365

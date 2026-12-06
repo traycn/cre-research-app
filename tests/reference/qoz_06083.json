@@ -1,0 +1,19 @@
+{
+  "county": "06083",
+  "note": "Santa Barbara County tracts as printed in the IRS notices; the build checks the CDFI spreadsheets against these.",
+  "2018": {
+    "notice": "https://www.irs.gov/pub/irs-drop/n-18-48.pdf",
+    "notice_name": "IRS Notice 2018-48",
+    "tract_vintage": "2010",
+    "checked_on": "2026-12-05",
+    "tracts": ["06083002101", "06083002403", "06083002404", "06083002502", "06083002702", "06083002705", "06083002706"]
+  },
+  "2027": {
+    "notice": "https://www.irs.gov/pub/irs-drop/n-26-67.pdf",
+    "notice_name": "IRS Notice 2026-67",
+    "tract_vintage": "2020",
+    "checked_on": "2026-12-05",
+    "tracts": ["06083000900", "06083002103", "06083002304", "06083002408", "06083002410", "06083002705", "06083002710"],
+    "rural": ["06083002705", "06083002710"]
+  }
+}

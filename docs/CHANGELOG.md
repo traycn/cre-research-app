@@ -4,6 +4,26 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Opportunity Zones (2018 and 2027 designations)
+
+**What changed**
+- `pipeline/sources/census_tracts.py`: 2010 and 2020 tract boundaries for the county from Census TIGERweb (90 and 109 tracts), with point-in-tract matching (handles holes).
+- `pipeline/sources/qoz.py`: downloads the official CDFI Fund lists (2018 and 2027) and extracts county tracts (text or numeric cells). `openpyxl` added.
+- `tests/reference/qoz_06083.json`: county tracts as printed in IRS Notice 2018-48 (7 tracts) and IRS Notice 2026-67 (7 tracts, 2 rural).
+- Build: each parcel gets `t10`/`t20`; `meta.json` gets OZ lists, sources, labels and periods; quality checks `tract_2010`, `tract_2020` and `oz_lists`, all gated (D-12).
+- Golden parcels: 2010 and 2020 tracts for the 18 South Coast parcels, verified with the Census geocoder on 2026-12-05.
+- Site: the card shows OZ status for both designations with tract, notice and list links, plus a flag when status changes on 2027-01-01. Grid facts gain two OZ rows. The data-quality table shows the new checks.
+- Tests: 48 offline (workbook parsing, hole-aware point-in-tract, OZ and tract gate failures, build integration).
+
+**Findings**
+- Six downtown Santa Barbara test parcels (411 and 418 State St, 21 E Anapamu, 10 E Figueroa, 630 Chapala, 30 E Canon Perdido) are in 2020 tract 06083000900, which is on the 2027–2036 list but not the 2018 list. Crexi's logged-out "Opportunity Zone: No" for these reflects only the 2018 list.
+- Sources disagree on when the 2018 zones end (2026 vs 2028); none is asserted.
+
+**Follow-ups**
+- Confirm the live build parses both CDFI spreadsheets and passes the gate.
+
+---
+
 ## 2026-12-05: Grids linked to parcels; rater and date per column
 
 **What changed**

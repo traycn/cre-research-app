@@ -11,7 +11,7 @@ FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 REQUIRED_COLUMNS = {
     "apn", "city", "property_type", "gis_coverage", "expected_situs1",
     "expected_polygon_sqft", "expected_flood_zone", "expected_use_description",
-    "expected_jurisdiction", "expected_acreage", "verified_on", "notes",
+    "expected_jurisdiction", "expected_acreage", "expected_tract_2010", "expected_tract_2020", "verified_on", "notes",
 }
 
 

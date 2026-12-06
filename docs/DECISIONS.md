@@ -44,3 +44,8 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *One engine, two runtimes:* `pipeline/grid.py` and `site/grid-engine.js`, kept identical by a parity test. Money rounds half away from zero.
 - *Why:* this is the method the user specified and the format brokers expect. The handbook's own sample is the reference test, and the grid catches the sample's base-vs-effective rent inconsistency.
 - *Consequences:* ratings and dollar adjustments are analyst judgment until enough verified lease comps exist for a model to suggest them. Grids are saved as JSON files the user downloads; there's no shared storage yet.
+
+**D-12 (2026-12-05), Accepted.** Opportunity Zone status is computed for both designations from official sources: the CDFI Fund spreadsheets (2018: `designated-qozs.12.14.18.xlsx`; 2027: `final_oz2_designations.xlsx`), checked against the county tracts printed in IRS Notices 2018-48 and 2026-67. Parcels are matched to **2010** tracts for the 2018 list and **2020** tracts for the 2027 list, using Census TIGERweb boundaries.
+- *2018 end date:* no end date is shown for the 2018 designations. Sources disagree (2026 vs 2028), and IRS Notice 2026-40 sets transition rules; the site links the notices. The 2027 designation is stated as 2027-01-01 through 2036-12-31 (IRS Notice 2026-67).
+- *Gate:* the build won't publish if either spreadsheet's county tracts differ from the IRS notice, or if a golden parcel's tract differs from the Census geocoder value.
+- *Why:* OZ status is a tax fact investors rely on, it changes on 2027-01-01, and Crexi's logged-out flags reflect only the 2018 list (e.g. 411 State St).
