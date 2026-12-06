@@ -4,6 +4,17 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Merge coverage fix to main
+
+**What changed**
+- Fast-forward merged `fix/countywide-parcel-coverage` (c272f98, 4a69999) into `main` at the user's request.
+
+**Follow-ups**
+- Confirm that CI on `main` is green.
+- Fill in expected values for the remaining 24 golden parcels; add a per-field match-rate report.
+
+---
+
 ## 2026-12-05: Fix first Verify run (county layer coverage)
 
 **What happened**
@@ -25,7 +36,7 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 - Verify run 47599105832 on the fix branch: 30/30 live tests passed (all 26 parcels found; both verified parcels match), with no Node 20 deprecation warning.
 
 **Follow-ups**
-- Merge the fix branch into `main`.
+- ~~Merge the fix branch into `main`.~~ Done (see the merge entry above).
 - Find a countywide public parcel-polygon source, or request one from the county.
 - Fill in expected values for the remaining 24 golden parcels.
 

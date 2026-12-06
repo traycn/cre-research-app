@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (after the first Verify run and the coverage fix)
+Last updated: 2026-12-05 (coverage fix merged to main)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -21,7 +21,7 @@ Milestone 1 (skeleton) is done. Milestone 2 (parcels plus golden-parcel verifica
 ## Setup status
 - `CENSUS_API_KEY` secret: set
 - First Verify run (47598672606): the reference parcel passed; 8 north county and Carpinteria parcels failed (outside GIS layer coverage)
-- Verify run on branch `fix/countywide-parcel-coverage` (47599105832): **30/30 passed**, no Node 20 warnings. Merge to `main` pending
+- Verify run on branch `fix/countywide-parcel-coverage` (47599105832): **30/30 passed**, no Node 20 warnings. Merged to `main` (fast-forward)
 - GitHub Pages source = GitHub Actions: confirm in repo settings
 
 ## Data sources: status
@@ -43,6 +43,6 @@ Milestone 1 (skeleton) is done. Milestone 2 (parcels plus golden-parcel verifica
 - Each county and city source's redistribution terms (`DATA-LICENSES.md`)
 
 ## Next step
-1. Merge `fix/countywide-parcel-coverage` into `main`.
-2. Fill in expected values for the remaining 24 golden parcels.
-3. Add a per-field match-rate report to the Verify workflow.
+1. Fill in expected values for the remaining 24 golden parcels.
+2. Add a per-field match-rate report to the Verify workflow.
+3. Find a free countywide parcel-polygon source for north county.
