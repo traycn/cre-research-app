@@ -19,7 +19,8 @@ REFERENCE_APN = "071-220-016"
 GATED = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists")
 
 
-def check(base: str, expect_generated_at: str | None, wait_s: int = 600, session=None) -> list[str]:
+def check(base: str, expect_generated_at: str | None, wait_s: int = 600, session=None,
+          expect_version: str | None = None) -> list[str]:
     base = base.rstrip("/") + "/"
     s = session or requests.Session()
     s.headers["User-Agent"] = "cre-research-app live check"
@@ -46,6 +47,11 @@ def check(base: str, expect_generated_at: str | None, wait_s: int = 600, session
         if r.status_code != 200 or marker not in r.text:
             problems.append(f"{page or 'index.html'}: HTTP {r.status_code}, marker {marker!r} {'missing' if r.ok else ''}")
 
+    if expect_version:
+        home = s.get(base, params={"t": int(time.time())}, timeout=30).text
+        if f"app.js?v={expect_version}" not in home:
+            problems.append(f"index.html does not load app.js?v={expect_version} (stale page or unstamped assets)")
+
     parcels = s.get(base + "data/parcels.json", timeout=60).json()
     if len(parcels) != meta.get("parcel_count"):
         problems.append(f"parcels.json has {len(parcels)} rows; meta says {meta.get('parcel_count')}")
@@ -70,8 +76,9 @@ def main(argv=None) -> int:
     ap.add_argument("base")
     ap.add_argument("--expect-generated-at")
     ap.add_argument("--wait", type=int, default=600)
+    ap.add_argument("--expect-version")
     a = ap.parse_args(argv)
-    problems = check(a.base, a.expect_generated_at, a.wait)
+    problems = check(a.base, a.expect_generated_at, a.wait, expect_version=a.expect_version)
     for p in problems:
         print(f"::error::Live check: {p}")
     print("Live check passed" if not problems else f"Live check failed ({len(problems)} problems)")

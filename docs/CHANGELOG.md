@@ -4,6 +4,21 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Fix stale browser code after deploys (asset versioning)
+
+**What happened**
+- After PR #4 deployed, the live check in the browser showed the card without the new demographics row: the browser ran a cached `app.js` from before the deploy, though the server had the new file. Returning users would see stale pages until their cache expired.
+
+**What changed**
+- `pipeline/stamp.py`: the deploy stamps local `.js`/`.css` URLs in `site/*.html` with `?v=<commit>`. External CDN URLs are untouched.
+- `live-check` now also confirms the home page loads `app.js?v=<this commit>`.
+- Tests: 53 offline.
+
+**Verified**
+- With fresh code the 411 State St card shows tract demographics: population 3,533; median household income $55,532 (county $98,161); renters 87.4%.
+
+---
+
 ## 2026-12-05: Census demographics, automatic live-site check, auto-merge policy
 
 **What changed**
