@@ -106,6 +106,7 @@
     return {
       address: [p.s, p.c].filter(Boolean).join(", "),
       lot_sf: p.sf ?? null, acreage: p.ac ?? null, land_use: p.lu ?? null, x: p.x, y: p.y,
+      zoning: p.z ? `${p.z}${p.gp ? " (" + p.gp + ")" : ""}${p.cz ? ", Coastal Zone" : ""}` : null,
       ...ozFacts(p),
       ...acsFacts(p),
       retrieved_at: parcelMeta ? parcelMeta.generated_at : null,
@@ -260,12 +261,13 @@
       set("records", recHtml || `<span class="muted">none found</span>`);
       if (f.not_found) {
         set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
-        ["lot_sf", "acreage", "land_use", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
+        ["lot_sf", "acreage", "land_use", "zoning", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
         return;
       }
       set("address", `${esc(f.address || "")}${link(S.assessor, "assessor")}`);
       set("lot_sf", f.lot_sf != null ? `${Number(f.lot_sf).toLocaleString("en-US")}${link(S.gis)}` : "");
       set("acreage", f.acreage ? `${f.acreage}${link(S.gis)}` : `<span class="muted">not recorded</span>`);
+      set("zoning", f.zoning ? esc(f.zoning) : `<span class="muted">outside City zoning data</span>`);
       set("land_use", f.land_use ? `${esc(f.land_use)}${link(S.land_use)}` : `<span class="muted">none on record</span>`);
       set("flood_zone", f.flood_zone ? `${esc(f.flood_zone)}${link(S.flood)}` : f.flood_failed ? `<span class="muted">lookup failed</span>${link(S.flood, "try source")}` : `<span class="muted">${f.x != null ? "checking…" : ""}</span>`);
       set("oz_2018", f.oz_2018 ? `${esc(f.oz_2018)}${link(f.oz_2018_source, "IRS notice")}` : "");

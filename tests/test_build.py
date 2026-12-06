@@ -5,7 +5,7 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, cmbs, qoz, sbc_sales, zillow
+from pipeline.sources import acs, census_tracts, city_zoning, cmbs, qoz, sbc_sales, zillow
 from tests.test_zillow import ZSession
 from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
@@ -52,6 +52,12 @@ class FakeSession:
         self.cmbs_on = False
         self.sales_fail = False
         self.zillow_fail = False
+        self.zoning_fail = set()   # layer URLs that error
+        self.zoning = [
+            {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-"}},
+            {"attributes": {"APN": "039-051-022", "zone": "R-MH", "luDesignations": "Medium High Density Residential", "czJurisdiction": "Yes"}},
+        ]
+        self.aud = [{"attributes": {"APN": "039-051-022", "Zone": "R-MH"}}, {"attributes": {"APN": "039-231-036", "Zone": "C-2"}}]
         self._z = ZSession()
         self.headers = {}
         self.calls = []
@@ -69,6 +75,17 @@ class FakeSession:
         self.calls.append((url, dict(params or {})))
         if url.startswith(zillow.BASE):
             return self._z.get(url, stream=stream)
+        for layer in city_zoning.LAYERS + [city_zoning.AUD_LAYER]:
+            if url in (layer, layer + "/query"):
+                if layer in self.zoning_fail:
+                    return FakeResp({"error": {"code": 500, "message": "down"}}, url)
+                if url == layer:
+                    names = ["OBJECTID", "APN", "zone", "luDesignations", "czJurisdiction", "ownerName", "mailingAddress1"]
+                    return FakeResp({"fields": [{"name": n} for n in names]}, url)
+                assert "owner" not in params.get("outFields", "").lower() and params.get("outFields") != "*"
+                rows = self.aud if layer == city_zoning.AUD_LAYER else self.zoning
+                off, n = params["resultOffset"], params["resultRecordCount"]
+                return FakeResp({"features": rows[off:off + n], "exceededTransferLimit": off + n < len(rows)}, url)
         if url == sbc_sales.SALES_URL:
             if self.sales_fail:
                 return FakeResp(None, url, status=503)
@@ -407,3 +424,54 @@ def test_build_survives_zillow_outage(tmp_path, small_page, monkeypatch):
     result = b.build(tmp_path, session=s)
     assert json.loads((tmp_path / "zillow.json").read_text()) == {"unavailable": True}
     assert any("Zillow Research data unavailable" in w for w in result["meta"]["warnings"])
+
+
+def test_build_joins_city_zoning_and_checks_reference(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    parcels = [parcel_feature("039-231-036", "1115 STATE ST"), parcel_feature("039-051-022", "1412 EUCLID AVE"),
+               parcel_feature("071-220-016", "5320 OVERPASS RD")]
+    s = FakeSession(parcels, [])
+    result = b.build(tmp_path, session=s)
+    by = {p["a"]: p for p in json.loads((tmp_path / "parcels.json").read_text())}
+    assert by["039-231-036"]["z"] == "C-G" and by["039-231-036"]["gp"].startswith("Commercial")
+    assert by["039-051-022"]["cz"] is True and "cz" not in by["039-231-036"]
+    assert "z" not in by["071-220-016"]
+    f = result["quality"]["fields"]["zoning_reference"]
+    assert f["compared"] == 3 and f["matched"] == 3
+    m = result["meta"]["zoning"]
+    assert m["zoned_parcels"] == 2 and m["matched_to_parcels"] == 2
+    assert m["cross_check"]["compared"] == 2 and m["cross_check"]["matched"] == 1
+    assert all("owner" not in x.lower() for x in m["fields_requested"])
+    assert result["meta"]["warnings"] == []
+
+
+def test_city_zoning_falls_back_to_older_layer_copy(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("039-231-036", "1115 STATE ST")], [])
+    s.zoning_fail = {city_zoning.LAYERS[0]}
+    result = b.build(tmp_path, session=s)
+    assert result["meta"]["zoning"]["source"] == city_zoning.LAYERS[1]
+    assert any("fell back" in w for w in result["meta"]["warnings"])
+
+
+def test_build_survives_zoning_outage(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("039-231-036", "1115 STATE ST")], [])
+    s.zoning_fail = set(city_zoning.LAYERS)
+    result = b.build(tmp_path, session=s)
+    assert result["meta"]["zoning"] is None
+    assert any("City zoning unavailable" in w for w in result["meta"]["warnings"])
+    assert result["quality"]["fields"]["zoning_reference"]["compared"] == 0
+
+
+def test_gate_blocks_when_zoning_regresses():
+    parcels = [{"a": "039-231-036", "s": "1115 STATE ST", "sf": 14796, "z": "C-2", "gp": "Commercial-High Density Residential"}]
+    q = b.quality_report(parcels, zoning_data={"parcels": {}})
+    assert any("zoning_reference" in r for r in b.gate_failures(q))
+
+
+def test_zoning_out_fields_never_include_owner_fields():
+    m = city_zoning.out_fields(["OBJECTID", "apn", "zone", "luDesignations", "czJurisdiction", "owner", "mAddress1", "ownerName"])
+    assert set(m) == {"apn", "zone", "ludesignations", "czjurisdiction"}
+    with pytest.raises(RuntimeError):
+        city_zoning.out_fields(["OBJECTID", "owner"])

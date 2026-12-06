@@ -471,6 +471,11 @@
       "source": "County assessor public parcel layer"
     },
     {
+      "key": "zoning",
+      "label": "Zoning (City of Santa Barbara)",
+      "source": "City of Santa Barbara parcel master (zoning fields only)"
+    },
+    {
       "key": "flood_zone",
       "label": "FEMA flood zone",
       "source": "FEMA National Flood Hazard Layer"

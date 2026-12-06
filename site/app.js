@@ -154,6 +154,14 @@
       const html = [rent, mf, value].filter(Boolean).join("<br>") || "—";
       return field("Market context (Zillow)", html, zillow.source_page, `${zillow.attribution} Modeled indexes for context, not comps.`);
     };
+    const zoningField = () => {
+      const Z = meta && meta.zoning;
+      if (!Z) return field("Zoning", "—", null, "City zoning not in this build");
+      const src = `${Z.source}/query?${new URLSearchParams({ where: `${Z.fields_requested[0]}='${p.a}'`, outFields: Z.fields_requested.join(","), returnGeometry: "false", f: "json" })}`;
+      if (!p.z) return field("Zoning", "—", null, "Outside the City of Santa Barbara's zoning data. County (unincorporated) and other cities' zoning isn't published as public data yet; check with the jurisdiction.");
+      return field("Zoning (City of Santa Barbara)", `<strong>${esc(p.z)}</strong>${p.gp ? ` · General Plan: ${esc(p.gp)}` : ""}${p.cz ? " · Coastal Zone" : ""}`, src,
+        "City parcel master (zoning fields only). Verify with City Planning before relying on it.");
+    };
     const saleFields = () => (salesByApn.get(p.a) || []).slice(0, 2).map((r) => field("Recorded sale (county)",
       `${r.est_sale_price != null ? "$" + num(r.est_sale_price) : "no price"}${r.price_per_land_sf_polygon != null ? ` ($${num(r.price_per_land_sf_polygon, 2)}/land SF)` : r.price_per_land_sf != null ? ` ($${num(r.price_per_land_sf, 2)}/land SF)` : ""}${r.price_per_building_sf != null ? ` · $${num(r.price_per_building_sf, 2)}/bldg SF` : ""} · ${esc(r.sale_date)} · ${esc(r.property_use)}${r.problems && r.problems.length ? ` <span class="muted">(${esc(r.problems.join("; "))})</span>` : ""}`,
       r.assessor_url, "County Recent Sales search; price estimated from transfer tax."));
@@ -177,6 +185,7 @@
     const fields = [
       field("Lot size (GIS)", p.sf ? `${num(p.sf)} SF <span class="muted">(${num(p.sf / SQFT_PER_ACRE, 2)} ac)</span>` : "—", gisUrl, "Area of the county parcel polygon"),
       field("Assessor acreage", p.ac ? `${num(p.ac, 2)} ac <span class="muted">(${num(acreSf)} SF)</span>` : "—", gisUrl, p.ac ? "Recorded by the assessor" : "Not recorded (common for condo units)"),
+      zoningField(),
       field("County land use", p.lu ? esc(p.lu) : "—", meta.sources[1].url ? `${meta.sources[1].url}?${new URLSearchParams({ where: `apn='${p.a}'`, outFields: "apn,landUse", returnGeometry: "false", f: "json" })}` : null),
       field("Flood zone (FEMA)", `<span id="c-flood" class="muted">checking…</span>`, p.x != null ? femaQueryUrl(p.x, p.y) : null),
       ozField("2027"),

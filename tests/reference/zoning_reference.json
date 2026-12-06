@@ -1,0 +1,8 @@
+{
+  "note": "Read on 2026-12-05 from the City of Santa Barbara's parcel master (AccelaParcelMasterTestOct2026) and, where present, its AUD Multi-Unit Analysis layer (both agree on 039-051-022; 039-231-036 is not in the AUD layer). 071-220-016 is in Goleta, outside the City, so it has no City zoning. Gated whenever zoning is collected.",
+  "records": [
+    {"apn": "039-231-036", "z": "C-G", "gp": "Commercial-High Density Residential"},
+    {"apn": "039-051-022", "z": "R-MH", "gp": "Medium High Density Residential"},
+    {"apn": "071-220-016", "z": null, "gp": null}
+  ]
+}
