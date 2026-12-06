@@ -113,6 +113,7 @@ FACT_ROWS = [
     {"key": "tract_population", "label": "Tract population (ACS)", "source": "Census ACS 5-year, 2020 tract"},
     {"key": "tract_income", "label": "Tract median household income (ACS)", "source": "Census ACS 5-year, 2020 tract"},
     {"key": "tract_renter_pct", "label": "Tract renter-occupied % (ACS)", "source": "Census ACS 5-year, 2020 tract"},
+    {"key": "records", "label": "Recorded sale / CMBS loan", "source": "County Assessor Recent Sales search (transfer-tax price); SEC EDGAR CMBS Annex A-1"},
     {"key": "distance_mi", "label": "Distance to subject (mi)", "source": "Computed from parcel centroids"},
 ]
 RATING_MAX_AGE_DAYS = 365

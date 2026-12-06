@@ -58,3 +58,7 @@
 .ctable td.label { white-space: normal; }
 .ctable .issue { padding: 3px 6px; font-size: 12px; margin: 2px 0; }
 .cgrid td.fact select { background: #fffbe6; border: 0; font: inherit; font-size: 12.5px; max-width: 220px; }
+
+/* Recorded sale / CMBS loan facts can be long: wrap them inside the column. */
+.cgrid td[id$="-records"] { white-space: normal; min-width: 14em; max-width: 28em; line-height: 1.35; }
+.cgrid td[id$="-records"] div + div { margin-top: 4px; }

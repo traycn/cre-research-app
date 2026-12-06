@@ -357,6 +357,8 @@ def test_build_collects_county_sales_and_joins_parcel(tmp_path, small_page, monk
     ash = next(r for r in recs if r["apn"] == "003-463-007")
     assert ash["est_sale_price"] == 4850000 and ash["parcel"]["sf"] == 7405
     assert ash["price_per_land_sf_polygon"] == round(4850000 / 7405, 2)
+    ids = [r["id"] for r in recs]
+    assert len(ids) == len(set(ids)) and ash["id"].startswith("sale-003-463-007-2026-06-12")
     m = result["meta"]["sales"]
     assert m["records"] == len(recs) and m["matched_to_parcel"] >= 1 and m["arms_length"] < m["records"]
     assert result["meta"]["warnings"] == []
