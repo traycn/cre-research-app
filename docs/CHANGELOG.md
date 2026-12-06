@@ -4,6 +4,30 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Fix first Verify run (county layer coverage)
+
+**What happened**
+- First Verify run (Actions run 47598672606): the reference parcel 071-220-016 **passed** all live checks (situs, polygon SF within 2%, FEMA zone X). 18 of 25 other parcels were found. The 8 Carpinteria, Santa Maria and Lompoc parcels failed with "not found in county parcel layer".
+- Cause: the county GIS parcel layer covers only the South Coast (extent about -120.19 to -119.59 longitude, 53,512 parcels). This is a coverage gap, not bad data.
+
+**What changed**
+- Added `pipeline/sources/sbc_assessor_detail.py`, a countywide parser for the assessor detail page (use, jurisdiction, acreage, transfer date, TRA, assessed values), with an offline fixture test.
+- `tests/golden_parcels.csv`: added `gis_coverage`, `expected_use_description`, `expected_jurisdiction` and `expected_acreage`. Verified 125-101-014 (Santa Maria) from the assessor page. Added county use and jurisdiction for 071-220-016.
+- Live tests now route by coverage: polygon and flood checks on South Coast parcels, detail-page checks countywide. There's a 0.5 s pause between requests.
+- Workflows: bumped actions to Node 24 versions (checkout v7, setup-python v7, upload-artifact v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5) to clear the Node 20 deprecation warning.
+- Added decision D-08.
+
+**Findings**
+- The county use for 071-220-016 is "Nurseries, Greenhouses", which explains Crexi's "Agricultural" sub type despite IG zoning.
+- 071-220-016's last transfer was 1982 (Prop 13 base). Net assessed value is $677,071, far below market.
+
+**Follow-ups**
+- Re-run Verify and confirm all 26 parcels pass.
+- Find a countywide public parcel-polygon source, or request one from the county.
+- Fill in expected values for the remaining 24 golden parcels.
+
+---
+
 ## 2026-12-05: Initial repo scaffold
 
 **What changed**

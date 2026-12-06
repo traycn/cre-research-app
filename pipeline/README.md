@@ -4,8 +4,10 @@ Source adapters. Each module in `sources/` queries one primary source and return
 
 | Module | Source | Status |
 | --- | --- | --- |
-| `sources/sb_county_parcels.py` | SB County assessor parcel layer | Written; checked against reference parcel 071-220-016 by `tests/test_live_verify.py` |
-| `sources/fema_nfhl.py` | FEMA NFHL flood zones | Written; same check |
+| `sources/sb_county_parcels.py` | SB County assessor GIS parcel layer: polygon, centroid. **South Coast only** (Gaviota–Montecito, ~53.5k parcels) | Passing live check on 071-220-016 |
+| `sources/sbc_assessor_detail.py` | SB County assessor detail page: **countywide**. Use, jurisdiction, acreage, transfer date, TRA, assessed values; no polygon, no owner | New; live check pending |
+| `sources/fema_nfhl.py` | FEMA NFHL flood zones | Passing live check on 071-220-016 |
+| Countywide parcel polygons | North county and Carpinteria geometry | To do: find a public countywide layer, or request one from the county |
 | Census ACS + geocoder | Demographics, tract | To do (milestone 3); uses the `CENSUS_API_KEY` secret |
 | CDFI QOZ lists | Opportunity Zones | To do (milestone 3) |
 | Zoning (city/county) | Zoning codes | To do; route by assessor jurisdiction |

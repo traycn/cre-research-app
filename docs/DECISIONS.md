@@ -26,3 +26,7 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 
 **D-07 (2026-12-04), Accepted.** Verification runs in CI against golden parcels and reports a match rate per field.
 - *Why:* The research run showed that unverified data has systematic problems.
+
+**D-08 (2026-12-05), Accepted.** Parcel data comes from two county sources. The GIS parcel layer supplies polygons on the South Coast; the assessor detail page supplies use, jurisdiction, acreage, transfer date and values countywide.
+- *Why:* The first Verify run showed the GIS layer (`ParcelBaseMap`, and `Assessors_Parcels_County_Public`) covers only about 53.5k South Coast parcels, out of about 133k countywide. Carpinteria, Santa Maria and Lompoc parcels were "not found". The detail page covers them. Other countywide layers found need a login token.
+- *Consequences:* North county parcels have no polygon yet, so lot SF there comes only from assessor acreage. Each golden parcel records its `gis_coverage`. Requests to the detail page are kept low-volume with a declared User-Agent.
