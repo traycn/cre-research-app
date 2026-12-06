@@ -94,14 +94,39 @@
     ).join("") + (list.length > MAX_RESULTS ? `<li><button disabled><span class="muted">${num(list.length - MAX_RESULTS)} more. Keep typing to narrow.</span></button></li>` : "");
   }
 
+  // Best guess of grid type from county land use; the user can change it in the grid.
+  function guessType(lu) {
+    const s = String(lu || "").toUpperCase();
+    if (/INDUST|WAREHOUSE|MANUFACT|STORAGE|NURSER|GREENHOUSE/.test(s)) return "industrial";
+    if (/STORE|RETAIL|SHOPPING|RESTAURANT|SERVICE STATION|MARKET|BANK/.test(s)) return "retail";
+    if (/APARTMENT|MULTI|DUPLEX|TRIPLEX|FOURPLEX|UNITS/.test(s)) return "multifamily";
+    return "office";
+  }
+
   // ---------- card ----------
   function field(label, valueHtml, srcUrl, note) {
     return `<dt>${esc(label)}</dt><dd>${valueHtml}${srcUrl ? ` <a class="src" href="${esc(srcUrl)}" target="_blank" rel="noopener">source</a>` : ""}${note ? `<span class="note">${esc(note)}</span>` : ""}</dd>`;
   }
 
+  function ozStatus(p, key) {
+    const oz = meta && meta.oz && meta.oz[key];
+    if (!oz) return null;
+    const t = key === "2027" ? p.t20 : p.t10;
+    if (!t) return { oz, tract: null, yes: null };
+    return { oz, tract: "06083" + t, yes: oz.tracts.includes(t) };
+  }
+
   function openParcel(apn, pushHash = true) {
     const p = byApn.get(apn);
     if (!p) return;
+    const ozField = (key) => {
+      const st = ozStatus(p, key);
+      const label = key === "2027" ? "Opportunity Zone (2027–2036)" : "Opportunity Zone (2018)";
+      if (!st) return field(label, "—", null);
+      const val = st.yes === null ? "—" : st.yes ? `<strong>Yes</strong>` : "No";
+      const note = st.tract ? `${st.oz.tract_vintage} census tract ${st.tract}. ${st.oz.period}.` : "No tract assigned";
+      return field(label, `${val} <a class="src" href="${esc(st.oz.source_notice)}" target="_blank" rel="noopener">${esc(st.oz.notice_name)}</a>`, st.oz.source_list, note);
+    };
     const seq = ++openSeq;
     $("results").innerHTML = "";
     $("card").hidden = false;
@@ -116,6 +141,8 @@
       field("Assessor acreage", p.ac ? `${num(p.ac, 2)} ac <span class="muted">(${num(acreSf)} SF)</span>` : "—", gisUrl, p.ac ? "Recorded by the assessor" : "Not recorded (common for condo units)"),
       field("County land use", p.lu ? esc(p.lu) : "—", meta.sources[1].url ? `${meta.sources[1].url}?${new URLSearchParams({ where: `apn='${p.a}'`, outFields: "apn,landUse", returnGeometry: "false", f: "json" })}` : null),
       field("Flood zone (FEMA)", `<span id="c-flood" class="muted">checking…</span>`, p.x != null ? femaQueryUrl(p.x, p.y) : null),
+      ozField("2027"),
+      ozField("2018"),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];
     $("c-fields").innerHTML = fields.join("");
@@ -125,11 +152,16 @@
       flags.push(`Assessor acreage and GIS polygon differ by ${num(Math.abs(acreSf - p.sf) / p.sf * 100, 0)}%. Lot size depends on which county field you use.`);
     }
     if (!p.lu) flags.push("No county land use on record for this parcel.");
+    const oz18 = ozStatus(p, "2018"), oz27 = ozStatus(p, "2027");
+    if (oz18 && oz27 && oz18.yes !== null && oz27.yes !== null && oz18.yes !== oz27.yes) {
+      flags.push(oz27.yes ? "Becomes an Opportunity Zone on 2027-01-01 (not in the 2018 list)." : "In a 2018 Opportunity Zone but not in the 2027–2036 list. Check IRS Notice 2026-40 for transition rules.");
+    }
     $("c-flags").innerHTML = flags.map((f) => `<div class="flag">${esc(f)}</div>`).join("");
 
     $("c-links").innerHTML =
       `<a href="${ASSESSOR_PAGE}${digits(p.a)}" target="_blank" rel="noopener">Assessor record (values, last transfer, jurisdiction) ↗</a>` +
-      `<a href="#apn=${esc(p.a)}">Link to this parcel</a>`;
+      `<a href="#apn=${esc(p.a)}">Link to this parcel</a>` +
+      `<a href="grid.html?subject=${esc(p.a)}&type=${guessType(p.lu)}">Open as subject in comparison grid</a>`;
 
     if (pushHash && location.hash !== `#apn=${p.a}`) history.replaceState(null, "", `#apn=${p.a}`);
     loadFlood(p, seq);
@@ -184,6 +216,9 @@
       situs1: "Street address matches",
       polygon_sqft: "Lot SF within ±2%",
       land_use: "Land use matches assessor page",
+      tract_2010: "2010 census tract matches Census geocoder",
+      tract_2020: "2020 census tract matches Census geocoder",
+      oz_lists: "OZ lists match IRS notices (2018, 2027)",
     };
     $("q-rows").innerHTML = Object.entries(q.fields).map(([k, f]) => {
       const rate = f.match_rate == null ? "—" : `${num(f.match_rate * 100, 0)}%`;
@@ -195,7 +230,8 @@
     $("q-consistency").textContent =
       `All ${num(c.parcels)} parcels · no assessor acreage: ${num(c.acreage_zero_or_missing)} · ` +
       `acreage differs from GIS polygon by >10%: ${num(c.acreage_vs_polygon_gap_over_10pct)} of ${num(c.acreage_vs_polygon_compared)} · ` +
-      `no county land use: ${num(c.missing_land_use)}`;
+      `no county land use: ${num(c.missing_land_use)}` +
+      (c.missing_tract_2020 != null ? ` · no 2020 tract: ${num(c.missing_tract_2020)}` : "");
   }
 
   // ---------- events ----------

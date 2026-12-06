@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (comparison grid engine)
+Last updated: 2026-12-05 (grids linked to parcels; Opportunity Zones)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -9,14 +9,14 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Milestone 1 (skeleton): done.
 - Milestone 2 (parcels + verification): in progress; 2 of 26 golden parcels are hand-verified.
 - Milestone 4 (site): first version **live** for the South Coast (PR #1 merged; deploy run 47600417571).
-- Comparison grid (IREM pp. 33–34, p. 41 layout): engine and editable page built; reproduces the handbook sample ($17.50).
+- Comparison grid (IREM pp. 33–34, p. 41 layout): live; reproduces the handbook sample ($17.50). Columns link to parcels by APN (sourced facts, live flood zone, distance) and record rater and date.
 - Milestone 3 (Census, Opportunity Zones) and comp data intake: not started.
 
 ## What exists
 - **Live site:** https://traycn.github.io/cre-research-app/. Search by APN or address. The property card shows lot size (GIS polygon and assessor acreage), county land use, FEMA flood zone (live), a parcel outline map (live) and an assessor-record link. There's also a data-quality table and deep links (`#apn=071-220-016`).
 - **Nightly build:** `pipeline/build.py` runs in the `Deploy site` workflow (11:23 UTC). It writes `site/data/{parcels,meta,quality}.json`, which aren't committed. It won't publish if golden parcels go missing or stop matching.
 - **Source adapters:** county GIS parcel layer (South Coast), assessor detail page (countywide), FEMA NFHL.
-- **Tests:** 39 offline tests (CI, including Python/JS grid parity) and 30 live checks plus a full build check (Verify, weekly and manual).
+- **Tests:** 48 offline tests (CI, including Python/JS grid parity) and 30 live checks plus a full build check (Verify, weekly and manual).
 - **Workflows:** `ci.yml`, `verify.yml` (verify + build-check), `pages.yml` (build + deploy, nightly). All on Node 24 actions.
 - **Comparison grid:** `pipeline/grid.py` + `site/grid-engine.js` (parity-tested), feature catalogs for office, industrial, retail and multifamily, and `site/grid.html` (editable, CSV/JSON/print). Sample: `site/grids/irem-sample.json`.
 - Comp submission issue form; `CLAUDE.md` and the docs.
@@ -29,7 +29,8 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 | Assessor detail page | Working countywide (link out from the site; no browser requests) |
 | FEMA NFHL | Working; allows browser requests |
 | Countywide parcel polygons | **Gap:** other countywide layers need a token |
-| Census ACS + geocoder, Opportunity Zones | To do (milestone 3) |
+| Opportunity Zones (CDFI lists 2018 + 2027, IRS notices) | Built; matched by 2010/2020 TIGER tracts; gated |
+| Census ACS demographics | To do |
 | City and county zoning | To do; route by assessor jurisdiction |
 | SEC EDGAR CMBS | To do (milestone 5) |
 | Owner names | No online county source |
@@ -44,6 +45,6 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-0. Link grids to parcels: pre-fill objective features (age, lot SF, zoning, flood, OZ) with sources; rater and date per rating.
+0. Comp data intake (issue form → grids), CMBS (EDGAR) income data, and a source for year built and building SF.
 1. Hand-verify more golden parcels (the build gate gets stronger with each).
 2. Milestone 3: Census demographics (key is set) and Opportunity Zone flags (2018 + 2027 lists).

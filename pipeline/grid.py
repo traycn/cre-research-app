@@ -18,13 +18,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import io
 import json
 import statistics
 import sys
 from decimal import ROUND_HALF_UP, Decimal
 
-from .grid_features import CATALOGS, rating_rank
+from .grid_features import CATALOGS, FACT_ROWS, RATING_MAX_AGE_DAYS, rating_rank
 
 TOL = 0.005  # dollars
 
@@ -69,11 +70,37 @@ def compare(kind: str, subject_value, comp_value) -> int | None:
     return (c > s) - (c < s)
 
 
+def _as_of(grid: dict) -> dt.date:
+    v = grid.get("as_of")
+    return dt.date.fromisoformat(v) if v else dt.datetime.now(dt.timezone.utc).date()
+
+
+def rating_issues(name: str, col: dict, rows: list[dict], as_of: dt.date) -> list[dict]:
+    """Ratings are observations: they need a rater and a date, and go stale after 12 months."""
+    feats = col.get("features", {})
+    rated = any(row["kind"] == "rating" and feats.get(row["key"], {}).get("value") not in (None, "") for row in rows)
+    if not rated:
+        return []
+    out = []
+    if not col.get("rated_by") or not col.get("rated_on"):
+        missing = " and ".join(x for x, k in (("rater", "rated_by"), ("date", "rated_on")) if not col.get(k))
+        out.append({"level": "warning", "comp": name, "field": "rated_by",
+                    "message": f"Ratings have no {missing}; record who inspected and when"})
+    if col.get("rated_on"):
+        age = (as_of - dt.date.fromisoformat(col["rated_on"])).days
+        if age > RATING_MAX_AGE_DAYS:
+            out.append({"level": "warning", "comp": name, "field": "rated_on",
+                        "message": f"Ratings are {age} days old (over 12 months); re-inspect"})
+    return out
+
+
 def compute(grid: dict) -> dict:
     rows = rows_for(grid)
     subject = grid["subject"]
     issues: list[dict] = []
     comps_out = []
+    as_of = _as_of(grid)
+    issues += rating_issues(subject.get("name") or "Subject", subject, rows, as_of)
 
     for i, comp in enumerate(grid["comps"]):
         name = comp.get("name") or f"Comparable {i + 1}"
@@ -109,6 +136,7 @@ def compute(grid: dict) -> dict:
                 issues.append({"level": "warning", "comp": name, "field": row["key"],
                                "message": f"{row['label']}: rated equal to subject but adjusted {adj:+.2f}"})
 
+        issues += rating_issues(name, comp, rows, as_of)
         total = r2(total)
         adjusted = None if eff["used"] is None else r2(eff["used"] + total)
         comps_out.append({"name": name, "effective": eff, "total_adjustments": total, "adjusted_effective_rent": adjusted})
@@ -156,6 +184,15 @@ def to_csv(grid: dict) -> str:
                        ("+ Exp. pass-throughs", "pass_throughs"), ("+ Tenant-paid improv.", "tenant_improvements"),
                        ("= Effective rent", "used")):
         w.writerow([label, ""] + sum(([c["effective"][key], ""] for c in res["comps"]), []))
+    cols = [grid["subject"]] + grid["comps"]
+    if any(c.get("apn") for c in cols):
+        w.writerow(["Public record facts"])
+        w.writerow(["APN"] + sum(([c.get("apn", "")] + ([""] if j else []) for j, c in enumerate(cols)), []))
+        for fr in FACT_ROWS:
+            w.writerow([fr["label"]] + sum(([c.get("facts", {}).get(fr["key"], "")] + ([""] if j else []) for j, c in enumerate(cols)), []))
+    if any(c.get("rated_by") or c.get("rated_on") for c in cols):
+        w.writerow(["Rated by"] + sum(([c.get("rated_by", "")] + ([""] if j else []) for j, c in enumerate(cols)), []))
+        w.writerow(["Rated on"] + sum(([c.get("rated_on", "")] + ([""] if j else []) for j, c in enumerate(cols)), []))
     w.writerow(["Categories", "Description"] + sum((["Description", "+/- Adj"] for _ in names), []))
     group = None
     for row in rows:

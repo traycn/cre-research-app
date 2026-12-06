@@ -1,27 +1,27 @@
-apn,city,property_type,gis_coverage,expected_situs1,expected_polygon_sqft,expected_flood_zone,expected_use_description,expected_jurisdiction,expected_acreage,verified_on,notes
-071-220-016,Goleta,Industrial land (IG),south_coast,5320 OVERPASS RD,45207,X,"Nurseries, Greenhouses",City of Goleta,1.14,2026-12-05,Reference parcel. Polygon 45207 SF vs assessor 1.14 ac. FEMA zone X. County use explains Crexi 'Agricultural'. Last transfer 1982 (Prop 13 base).
-069-110-090,Goleta,Retail,south_coast,,,,,,,,From research sample; fill expected values from primary sources
-071-111-046,Goleta,Retail,south_coast,,,,,,,,Crexi lot SF vs acreage off by 28.7%; check polygon
-073-150-002,Goleta,Industrial,south_coast,,,,,,,,Crexi shows 285000 SF building on 213880 SF lot; check
-073-610-004,Goleta,Office,south_coast,,,,,,,,
-073-160-011,Goleta,Industrial,south_coast,,,,,,,,
-073-050-047,Goleta,Office,south_coast,,,,,,,,Crexi zoning BP vs broker text M-RP
-075-202-001,Isla Vista,Multifamily,south_coast,,,,,,,,
-037-211-032,Santa Barbara,Retail,south_coast,,,,,,,,Crexi lot SF vs acreage off by 5.0%
-039-183-053,Santa Barbara,Multifamily,south_coast,,,,,,,,
-017-022-009,Santa Barbara,Industrial,south_coast,,,,,,,,
-037-212-024,Santa Barbara,Retail,south_coast,,,,,,,,
-039-282-031,Santa Barbara,Office,south_coast,,,,,,,,Crexi zoning C2 possibly stale
-037-131-024,Santa Barbara,Mixed use,south_coast,,,,,,,,Crexi zoning CM possibly stale
-037-052-006,Santa Barbara,Special purpose,south_coast,,,,,,,,
-027-091-006,Santa Barbara,Multifamily,south_coast,,,,,,,,
-037-042-002,Santa Barbara,Retail,south_coast,,,,,,,,Crexi zoning C2 possibly stale
-029-313-019,Santa Barbara,Industrial,south_coast,,,,,,,,
-155-170-065,Carpinteria,Land / agricultural,detail_only,,,,,,,,No situs address. Outside county GIS layer extent
-004-039-009,Carpinteria,Retail,detail_only,,,,,,,,Outside county GIS layer extent
-125-101-014,Santa Maria,Office,detail_only,523 S MCCLELLAND ST,,,Office Buildings (1 Story),City of Santa Maria,1.05,2026-12-05,State-owned ($0 assessed). Crexi OZ = Yes. Outside county GIS layer extent
-125-221-038,Santa Maria,Office,detail_only,,,,,,,,Outside county GIS layer extent
-121-090-010,Santa Maria,Special purpose,detail_only,,,,,,,,Outside county GIS layer extent
-099-141-029,Lompoc,Retail,detail_only,,,,,,,,Outside county GIS layer extent
-093-450-004,Lompoc,Industrial,detail_only,,,,,,,,Outside county GIS layer extent
-089-070-006,Lompoc,Special purpose,detail_only,,,,,,,,Crexi OZ = Yes. Outside county GIS layer extent
+apn,city,property_type,gis_coverage,expected_situs1,expected_polygon_sqft,expected_flood_zone,expected_use_description,expected_jurisdiction,expected_acreage,expected_tract_2010,expected_tract_2020,verified_on,notes
+071-220-016,Goleta,Industrial land (IG),south_coast,5320 OVERPASS RD,45207,X,"Nurseries, Greenhouses",City of Goleta,1.14,06083003001,06083003001,2026-12-05,Reference parcel. Polygon 45207 SF vs assessor 1.14 ac. FEMA zone X. County use explains Crexi 'Agricultural'. Last transfer 1982 (Prop 13 base).
+069-110-090,Goleta,Retail,south_coast,,,,,,,06083002914,06083002914,,From research sample; fill expected values from primary sources
+071-111-046,Goleta,Retail,south_coast,,,,,,,06083003001,06083003001,,Crexi lot SF vs acreage off by 28.7%; check polygon
+073-150-002,Goleta,Industrial,south_coast,,,,,,,06083002922,06083002933,,Crexi shows 285000 SF building on 213880 SF lot; check
+073-610-004,Goleta,Office,south_coast,,,,,,,06083002922,06083002933,,
+073-160-011,Goleta,Industrial,south_coast,,,,,,,06083002930,06083002934,,
+073-050-047,Goleta,Office,south_coast,,,,,,,06083980000,06083980000,,Crexi zoning BP vs broker text M-RP
+075-202-001,Isla Vista,Multifamily,south_coast,,,,,,,06083002926,06083002926,,
+037-211-032,Santa Barbara,Retail,south_coast,,,,,,,06083000900,06083000900,,Crexi lot SF vs acreage off by 5.0%
+039-183-053,Santa Barbara,Multifamily,south_coast,,,,,,,06083000900,06083000900,,
+017-022-009,Santa Barbara,Industrial,south_coast,,,,,,,06083000804,06083000805,,
+037-212-024,Santa Barbara,Retail,south_coast,,,,,,,06083000900,06083000900,,
+039-282-031,Santa Barbara,Office,south_coast,,,,,,,06083000900,06083000900,,Crexi zoning C2 possibly stale
+037-131-024,Santa Barbara,Mixed use,south_coast,,,,,,,06083000900,06083000900,,Crexi zoning CM possibly stale
+037-052-006,Santa Barbara,Special purpose,south_coast,,,,,,,06083000900,06083000900,,
+027-091-006,Santa Barbara,Multifamily,south_coast,,,,,,,06083000301,06083000301,,
+037-042-002,Santa Barbara,Retail,south_coast,,,,,,,06083001000,06083001001,,Crexi zoning C2 possibly stale
+029-313-019,Santa Barbara,Industrial,south_coast,,,,,,,06083000600,06083000600,,
+155-170-065,Carpinteria,Land / agricultural,detail_only,,,,,,,,,,No situs address. Outside county GIS layer extent
+004-039-009,Carpinteria,Retail,detail_only,,,,,,,,,,Outside county GIS layer extent
+125-101-014,Santa Maria,Office,detail_only,523 S MCCLELLAND ST,,,Office Buildings (1 Story),City of Santa Maria,1.05,,,2026-12-05,State-owned ($0 assessed). Crexi OZ = Yes. Outside county GIS layer extent
+125-221-038,Santa Maria,Office,detail_only,,,,,,,,,,Outside county GIS layer extent
+121-090-010,Santa Maria,Special purpose,detail_only,,,,,,,,,,Outside county GIS layer extent
+099-141-029,Lompoc,Retail,detail_only,,,,,,,,,,Outside county GIS layer extent
+093-450-004,Lompoc,Industrial,detail_only,,,,,,,,,,Outside county GIS layer extent
+089-070-006,Lompoc,Special purpose,detail_only,,,,,,,,,,Crexi OZ = Yes. Outside county GIS layer extent

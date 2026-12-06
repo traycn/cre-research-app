@@ -5,11 +5,32 @@ import pathlib
 import pytest
 
 from pipeline import build as b
+from pipeline.sources import census_tracts, qoz
+
+REF = json.loads(b.QOZ_REFERENCE.read_text())
+
+
+def make_xlsx(tracts, as_numbers=False):
+    """A minimal workbook shaped like the CDFI list: header row, then one tract per row."""
+    import io
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["State", "County", "Census Tract Number", "Tract Type"])
+    ws.append(["Alabama", "Autauga", 1001020700 if as_numbers else "01001020700", "Low-Income Community"])
+    for tr in tracts:
+        ws.append(["California", "Santa Barbara", int(tr) if as_numbers else tr, "Low-Income Community"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+SQUARE = [[[-120.3, 34.3], [-119.5, 34.3], [-119.5, 34.6], [-120.3, 34.6], [-120.3, 34.3]]]
 
 
 class FakeResp:
-    def __init__(self, payload, url="https://example.test"):
-        self._p, self.url = payload, url
+    def __init__(self, payload=None, url="https://example.test", content=b""):
+        self._p, self.url, self.content = payload, url, content
 
     def raise_for_status(self):
         pass
@@ -27,7 +48,12 @@ class FakeSession:
         self.calls = []
 
     def get(self, url, params=None, timeout=None):
-        self.calls.append((url, dict(params)))
+        self.calls.append((url, dict(params or {})))
+        if url in census_tracts.TIGER_LAYERS.values():
+            return FakeResp({"features": [{"attributes": {"GEOID": "06083003001"}, "geometry": {"rings": SQUARE}}]}, url)
+        for key, spec in qoz.LISTS.items():
+            if url == spec["url"]:
+                return FakeResp(url=url, content=make_xlsx(REF[key]["tracts"], as_numbers=(key == "2018")))
         rows = self.parcels if url == b.PARCEL_LAYER else self.landuse
         if url == b.LANDUSE_LAYER and self.landuse_fails:
             return FakeResp({"error": {"code": 500, "message": "down"}})
@@ -79,7 +105,14 @@ def test_build_writes_files_and_joins_land_use(tmp_path, small_page):
     assert meta["parcel_count"] == 2 and meta["warnings"] == []
     assert set(meta["field_key"]) >= {"a", "s", "c", "ac", "sf", "lu", "x", "y"}
 
+    assert by["071-220-016"]["t10"] == "003001" and by["071-220-016"]["t20"] == "003001"
+    assert meta["oz"]["2027"]["tracts"] == [x[5:] for x in REF["2027"]["tracts"]]
+    assert meta["oz"]["2027"]["period"] == "2027-01-01 through 2036-12-31"
+    assert set(meta["tracts"]) == {"2010", "2020"}
+
     q = result["quality"]["fields"]
+    assert q["oz_lists"]["matched"] == 2
+    assert q["tract_2020"]["mismatches"] == [] or all(m["apn"] != "071-220-016" for m in q["tract_2020"]["mismatches"])
     assert q["situs1"]["matched"] == 1
     assert q["polygon_sqft"]["matched"] == 1
     assert q["land_use"]["matched"] == 1  # "NURSERIES,GREENHOUSES" == "Nurseries, Greenhouses" after normalizing
@@ -122,6 +155,44 @@ def test_gate_passes_when_all_golden_present_and_matching():
     for r in rows:
         p = {"a": r["apn"], "s": r["expected_situs1"] or "X", "c": "", "ac": 1.0,
              "sf": int(r["expected_polygon_sqft"]) if r["expected_polygon_sqft"] else 1000,
-             "lu": r["expected_use_description"].upper() or None, "x": -119.8, "y": 34.4}
+             "lu": r["expected_use_description"].upper() or None, "x": -119.8, "y": 34.4,
+             "t10": r["expected_tract_2010"][5:] or None, "t20": r["expected_tract_2020"][5:] or None}
         parcels.append(p)
-    assert b.gate_failures(b.quality_report(parcels)) == []
+    oz = {k: {"tracts": REF[k]["tracts"]} for k in ("2018", "2027")}
+    assert b.gate_failures(b.quality_report(parcels, oz_lists=oz)) == []
+
+
+
+def test_gate_blocks_when_oz_list_differs_from_irs_notice():
+    import csv
+    rows = [r for r in csv.DictReader(b.GOLDEN.open()) if r["gis_coverage"] == "south_coast"]
+    parcels = [{"a": r["apn"], "s": r["expected_situs1"] or "X", "c": "", "ac": 1.0,
+                "sf": int(r["expected_polygon_sqft"]) if r["expected_polygon_sqft"] else 1000,
+                "t10": r["expected_tract_2010"][5:], "t20": r["expected_tract_2020"][5:], "x": -119.8, "y": 34.4}
+               for r in rows]
+    oz = {"2018": {"tracts": REF["2018"]["tracts"]}, "2027": {"tracts": REF["2027"]["tracts"][:-1]}}
+    assert any("oz_lists" in r for r in b.gate_failures(b.quality_report(parcels, oz_lists=oz)))
+
+
+def test_gate_blocks_on_wrong_tract():
+    import csv
+    rows = [r for r in csv.DictReader(b.GOLDEN.open()) if r["gis_coverage"] == "south_coast"]
+    parcels = [{"a": r["apn"], "s": r["expected_situs1"] or "X", "c": "", "ac": 1.0,
+                "sf": int(r["expected_polygon_sqft"]) if r["expected_polygon_sqft"] else 1000,
+                "t10": r["expected_tract_2010"][5:], "t20": "999999", "x": -119.8, "y": 34.4} for r in rows]
+    assert any("tract_2020" in r for r in b.gate_failures(b.quality_report(parcels)))
+
+
+@pytest.mark.parametrize("as_numbers", [False, True])
+def test_workbook_parsing_handles_text_and_numeric_tracts(as_numbers):
+    got = qoz.tracts_in_workbook(make_xlsx(REF["2027"]["tracts"], as_numbers=as_numbers), "06083")
+    assert sorted(got) == REF["2027"]["tracts"]
+
+
+def test_point_in_tract_with_hole():
+    outer = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
+    hole = [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]
+    tracts = [{"geoid": "A", "rings": [outer, hole], "bbox": (0, 0, 10, 10)}]
+    assert census_tracts.assign_tract(1, 1, tracts) == "A"
+    assert census_tracts.assign_tract(5, 5, tracts) is None
+    assert census_tracts.assign_tract(11, 5, tracts) is None

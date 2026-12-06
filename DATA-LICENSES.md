@@ -9,7 +9,8 @@ This repo is **public**. Only commit data whose terms allow public redistributio
 | City and county zoning layers | Zoning codes | TBD | No | |
 | FEMA NFHL | Flood zones | Likely yes (federal public data) | No | |
 | US Census (ACS, geocoder) | Demographics, tracts | Likely yes (federal public data) | No | API key is a secret; never commit it. |
-| CDFI Fund QOZ tract lists | Opportunity Zones | Likely yes (federal) | No | The list changes 2027-01-01. |
+| CDFI Fund QOZ tract lists (2018, 2027) | Opportunity Zones | Likely yes (federal) | No | Checked against IRS Notices 2018-48 and 2026-67. |
+| Census TIGERweb tract boundaries | 2010/2020 tracts | Yes (federal public domain) | No | |
 | SEC EDGAR ABS-EE | CMBS NOI, rentable SF, tenants | Likely yes (public filings) | No | Follow SEC fair-access rules (declared User-Agent, rate limits). |
 | User-submitted comps | Rents, NOI, cap rates | Per contributor terms | No | Contributors must grant a license; record the submitter and status. |
 
