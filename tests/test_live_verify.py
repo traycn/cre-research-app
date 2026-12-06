@@ -116,3 +116,21 @@ def test_county_sale_agrees_with_assessor_transfer_date(exp, http):
     d = fetch_detail(exp["apn"], session=http)
     transfer = _dt.datetime.strptime(d["transfer_date"], "%m/%d/%Y").date()
     assert transfer >= _dt.date.fromisoformat(exp["sale_date"])
+
+
+# Zillow Research: the county files still parse, and hand-read values agree within tolerance.
+from pipeline.sources import zillow as _zillow  # noqa: E402
+
+ZREF = _json.loads((_pathlib.Path(__file__).parent / "reference" / "zillow_reference.json").read_text())
+ZREF_SMALL = [r for r in ZREF["records"] if r["geo"] in ("county", "metro")]  # skip the 100+ MB ZIP files
+
+
+@pytest.mark.parametrize("exp", ZREF_SMALL, ids=[f"{r['dataset']}-{r['geo']}" for r in ZREF_SMALL])
+def test_zillow_reference_within_tolerance(exp, http, tmp_path, monkeypatch):
+    monkeypatch.setattr(_zillow, "CACHE", tmp_path)
+    blob = _zillow.fetch_file(http, _zillow.DATASETS[exp["dataset"]]["files"][exp["geo"]], exp["geo"])
+    row = next(r for r in blob["rows"] if r["RegionName"] == exp["region"])
+    s = _zillow.summarize(row, _zillow.DATASETS[exp["dataset"]]["unit"])
+    got = dict(s["series"]).get(exp["month"])
+    assert got is not None
+    assert abs(got - exp["value"]) <= ZREF["tolerance_pct"] / 100 * exp["value"]

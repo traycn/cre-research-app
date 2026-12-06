@@ -5,7 +5,7 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const n0 = (v) => (v == null ? "" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
   const m2 = (v) => (v == null ? "" : "$" + Number(v).toFixed(2));
-  let comps = [], meta = null, cmbsRecs = [], sales = [];
+  let comps = [], meta = null, cmbsRecs = [], sales = [], zillow = null;
 
   async function load(path) { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error(path + ": " + r.status); return r.json(); }
 
@@ -88,6 +88,38 @@
     $("sales-status").textContent = m ? `${list.length} of ${m.records} sales shown · ${m.arms_length} priced full-interest deeds · ${m.matched_to_parcel} on a South Coast parcel · last ${m.years} years (${m.rows_read.toLocaleString()} county sale rows read) · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "County recorded sales not in this build.";
   }
 
+  function spark(series) {
+    const s = (series || []).slice(-60).map((x) => x[1]);
+    if (s.length < 2) return "";
+    const lo = Math.min(...s), hi = Math.max(...s), w = 90, h = 22;
+    const pts = s.map((v, i) => `${(i / (s.length - 1) * w).toFixed(1)},${(h - (hi === lo ? h / 2 : (v - lo) / (hi - lo) * h)).toFixed(1)}`).join(" ");
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
+  }
+
+  function renderZillow() {
+    if (!zillow || !zillow.regions) { $("zillow").innerHTML = ""; $("z-status").textContent = "Zillow data not in this build."; return; }
+    const R = zillow.regions, geo = $("z-geo").value;
+    const sign = (v) => (v == null ? "" : `${v > 0 ? "+" : ""}${v}%`);
+    const rows = [];
+    const metro = Object.values(R.metro || {})[0];
+    if (geo === "city") {
+      if (metro) rows.push(["Metro (" + metro.name + ")", metro, true]);
+      Object.values(R.county || {}).forEach((c) => rows.push([c.name, c]));
+      Object.values(R.city || {}).sort((a, b) => a.name.localeCompare(b.name)).forEach((c) => rows.push([c.name, c]));
+    } else {
+      Object.values(R.zip || {}).sort((a, b) => a.name.localeCompare(b.name)).forEach((z) => rows.push([`${z.name}${z.city ? " · " + z.city : ""}`, z]));
+    }
+    const cell = (s, money) => s && s.latest != null ? `<td class="num">${money(s.latest)}<br><span class="muted">${s.month}</span></td><td class="num">${sign(s.yoy_pct)}</td><td class="num">${sign(s.five_yr_pct)}</td>` : `<td class="num"></td><td class="num"></td><td class="num"></td>`;
+    const head = `<tr><th>Region</th><th>Typical rent (ZORI)</th><th>1-yr</th><th>5-yr</th><th>Rent trend (5 yr)</th><th>Multifamily rent</th><th>Typical home value (ZHVI)</th><th>1-yr</th><th>5-yr</th></tr>`;
+    const body = rows.map(([name, r, isMetro]) => `<tr><td class="label">${esc(name)}</td>${cell(r.zori_all, (v) => "$" + n0(v) + "/mo")}<td class="label">${spark(r.zori_all && r.zori_all.series)}</td>` +
+      `<td class="num">${isMetro && r.zori_mf && r.zori_mf.latest != null ? "$" + n0(r.zori_mf.latest) + "/mo<br><span class=\"muted\">" + sign(r.zori_mf.yoy_pct) + " 1-yr</span>" : ""}</td>${cell(r.zhvi, (v) => "$" + n0(v))}</tr>`).join("");
+    $("zillow").innerHTML = head + (body || `<tr><td class="label" colspan="9">No regions.</td></tr>`);
+    const months = [...new Set(zillow.files.map((f) => (f.last_modified || "").slice(5, 16)))].filter(Boolean);
+    $("z-status").textContent = `${rows.length} regions · files updated ${months.join(", ") || "n/a"}`;
+    $("z-attrib").innerHTML = `${esc(zillow.attribution)} <a href="${esc(zillow.source_page)}" target="_blank" rel="noopener">Zillow Research data</a>. ZORI is Zillow's typical observed market rent (smoothed, $/month); ZHVI is Zillow's typical home value (35th–65th percentile, smoothed, seasonally adjusted). Both are modeled indexes for market context, not comps. Zillow publishes multifamily-only rent for the metro, not for ZIPs or cities.`;
+  }
+
+  $("z-geo").addEventListener("change", renderZillow);
   ["f-type", "f-comp", "f-verified", "f-arms"].forEach((id) => $(id).addEventListener("change", () => { render(); renderSales(); renderCmbs(); }));
   (async () => {
     try {
@@ -95,6 +127,7 @@
         load("data/cmbs.json").catch(() => []), load("data/sales.json").catch(() => [])]);
       if (meta.comps && meta.comps.form) $("submit").href = meta.comps.form;
       render(); renderSales(); renderCmbs();
+      load("data/zillow.json").then((z) => { zillow = z; renderZillow(); }).catch(() => renderZillow());
     } catch (e) { $("status").textContent = "Could not load comps (" + e.message + ")."; }
   })();
 })();

@@ -13,6 +13,7 @@ Start by confirming in a few lines what you understood the current state and nex
 ## Ground rules
 - **Free hosting only:** GitHub Pages + GitHub Actions, static-first, no paid services or servers. Flag anything that would cost money before doing it.
 - **Primary sources only:** county assessor and GIS, city zoning, FEMA, Census, CDFI Fund, SEC EDGAR. Every field stores its raw value, normalized value, source URL and retrieval date, keyed on county FIPS + APN.
+  - Exception (owner-approved 2026-12-05, D-18): Zillow Research indexes (ZORI, ZHVI) as labeled **market context only**, never as comps, always with Zillow attribution.
 - **Never scrape Crexi or LoopNet**; their terms prohibit it. Crexi is only a guide to which fields to build.
 - **This repo is public:** never commit licensed or restricted data (Regrid, First Street, Zoneomics, owner contact data) or secrets. The Census key lives only in the `CENSUS_API_KEY` Actions secret.
 - **Verification is part of the build:** golden parcels in `tests/golden_parcels.csv`, live tests marked `@pytest.mark.live`, and a match rate per field. Never weaken a test to make it pass; report the mismatch instead.

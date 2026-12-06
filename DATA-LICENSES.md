@@ -7,6 +7,7 @@ This repo is **public**. Only commit data whose terms allow public redistributio
 | Santa Barbara County Assessor parcel layer (ArcGIS) | APN, situs, acreage, parcel polygon | TBD | No | The county publishes parcels "without owner's names or sales data". Check its GIS disclaimer and terms. |
 | SB County Assessor detail pages | Use, jurisdiction, values | TBD | No | No owner names online. |
 | SB County Assessor Recent Sales search | Sale date, transfer-tax price estimate, use, deed type, % reappraisable (residential uses only) | TBD | No | Published openly by the county; no owner names. Built into `sales.json` on Pages, not committed. Requests paced ~2/s; finalized 6-month windows cached. |
+| Zillow Research (ZORI, ZHVI CSVs) | Modeled rent and home-value indexes by ZIP, city, county, metro | Yes, with attribution | Yes (2026-12-05) | "Free for public use … Proper and clear attribution of all data to Zillow is required" (zillowgroup.com/developers/api/public-data/real-estate-metrics). Context only, not comps (D-18). Built into `zillow.json` on Pages, not committed. |
 | City and county zoning layers | Zoning codes | TBD | No | |
 | FEMA NFHL | Flood zones | Likely yes (federal public data) | No | |
 | US Census (ACS, geocoder) | Demographics, tracts | Likely yes (federal public data) | No | API key is a secret; never commit it. |

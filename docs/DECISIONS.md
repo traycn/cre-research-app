@@ -76,3 +76,11 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Load:* about 70 pages per window at ~2 requests/second; windows that ended 120+ days ago are cached (`actions/cache`), so nightly runs re-read only the last year.
 - *Why:* the only free primary source of recorded sale prices in the county. Its limit is that the search is residential-only, so office, retail and industrial sales still need submitted comps or CMBS (D-15, D-16). It has no unit counts, rents or NOI, so no cap rates come from it.
 - *Supersedes nothing;* adds to D-06 (no free rent/NOI source) a free source of prices.
+
+**D-18 (2026-12-05), Accepted (owner-approved).** Zillow Research indexes are added as **market context**, an owner-approved exception to the primary-sources rule (CLAUDE.md). LoopNet stays excluded (its terms prohibit scraping; CLAUDE.md).
+- *Data:* ZORI all homes + multifamily (ZIP, city, county, metro), ZORI multifamily (metro only; Zillow doesn't publish it smaller) and ZHVI all homes mid-tier smoothed and seasonally adjusted (ZIP, city, county, metro), filtered to Santa Barbara County and the "Santa Maria, CA" metro. Each region keeps the latest value (with raw text), month, 1-year and 5-year change, and 10 years of monthly series.
+- *Display:* the parcel card shows ZIP values (falling back to city, then county) plus metro multifamily rent. The Comps page has a regional table with rent trend lines. Everything is labeled "Zillow's modeled indexes … not comps", with attribution and a link, per Zillow's terms. ZHVI is called "typical home value", not median (Zillow's guidance).
+- *Refresh:* a HEAD request each night; files are re-downloaded (streamed, filtered) only when Last-Modified changes, which is monthly. Extracts are cached in `actions/cache`.
+- *Verification:* hand-read values must agree within 2% (`zillow_reference`), reported but **not gated**, because Zillow revises smoothed history. A changed header raises an error. Live tests check the county and metro files.
+- *Why:* the owner asked for it. It's free and attributable, and gives rent and value trends where no primary source exists.
+- *Consequences:* the data is modeled and residential-weighted. It isn't used in grid math or as comps.

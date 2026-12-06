@@ -4,6 +4,25 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Zillow market context; recorded sales on the parcel card
+
+**What changed**
+- PR #8 (county recorded sales) merged; deploy 47612132448 passed build, deploy and live-check. Live: 839 sales (591 arm's-length), `sales_reference` 2/2.
+- The owner declined LoopNet (terms prohibit scraping) and **approved Zillow Research as market context** (D-18; CLAUDE.md exception).
+- New `pipeline/sources/zillow.py`: streams the ZORI (all homes; multifamily for the metro) and ZHVI CSVs, filters to Santa Barbara County and the "Santa Maria, CA" metro, and summarizes latest value, 1-year and 5-year change and 10-year series. It re-downloads only when Last-Modified changes and caches extracts.
+- Build: `site/data/zillow.json`, `meta.zillow`, `zillow_reference` (within 2%, reported, not gated).
+- Site: a "Market context (Zillow)" row on the parcel card (ZIP, then city, then county; plus metro multifamily rent), a "Recorded sale (county)" row when the parcel sold, and a Zillow regional table with rent trend lines on the Comps page. The index footer lists all sources with Zillow attribution. Live-check covers `zillow.json`.
+- Tests: 108 offline; 3 new live Zillow checks.
+
+**Findings (2026-12-05, files dated 16 Nov 2026)**
+- Zillow publishes multifamily ZORI for metros only; the county's metro is "Santa Maria, CA" (RegionID 753917): $2,995/mo for Oct 2026.
+- Santa Barbara County ZORI (all homes) was $3,419/mo and ZHVI $1,000,065; ZIP 93117 (Goleta) ZORI was $5,406/mo.
+
+**Follow-ups**
+- Load sales and CMBS records into the comparison grid; dedupe repeated CMBS properties.
+
+---
+
 ## 2026-12-05: CMBS live; county recorded sales (sale comps)
 
 **What changed**

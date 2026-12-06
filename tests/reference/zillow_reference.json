@@ -1,0 +1,10 @@
+{
+  "note": "Values read from the Zillow Research CSVs on 2026-12-05 (files dated 16 Nov 2026). Zillow revises its smoothed indexes, so the build reports agreement within 2% instead of gating on it.",
+  "tolerance_pct": 2.0,
+  "records": [
+    {"dataset": "zori_all", "geo": "county", "region": "Santa Barbara County", "month": "2026-10", "value": 3419.4973307476835},
+    {"dataset": "zori_all", "geo": "zip", "region": "93117", "month": "2026-10", "value": 5405.856837606837},
+    {"dataset": "zori_mf", "geo": "metro", "region": "Santa Maria, CA", "month": "2026-10", "value": 2995.313938731991},
+    {"dataset": "zhvi", "geo": "county", "region": "Santa Barbara County", "month": "2026-10", "value": 1000064.8878316659}
+  ]
+}
