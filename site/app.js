@@ -119,6 +119,18 @@
   function openParcel(apn, pushHash = true) {
     const p = byApn.get(apn);
     if (!p) return;
+    const demoField = () => {
+      const A = meta && meta.acs;
+      const d = A && p.t20 && A.tracts[p.t20];
+      if (!d) return field("Tract demographics", "—", null, A ? "No ACS data for this tract" : "Demographics not in this build");
+      const c = A.county || {};
+      const money0 = (v) => (v == null ? "n/a" : "$" + num(v));
+      const pct = (v) => (v == null ? "n/a" : num(v, 1) + "%");
+      const html = `Pop. ${d.population == null ? "n/a" : num(d.population)} · Median HH income ${money0(d.median_household_income)}` +
+        ` · Median age ${d.median_age ?? "n/a"} · Renters ${pct(d.renter_pct)} · Vacancy ${pct(d.vacancy_pct)} · Unemployment ${pct(d.unemployment_pct)}`;
+      const note = `${A.survey}, 2020 tract 06083${p.t20}. County: median HH income ${money0(c.median_household_income)}, renters ${pct(c.renter_pct)}, unemployment ${pct(c.unemployment_pct)}.`;
+      return field("Tract demographics", html, A.source_url, note);
+    };
     const ozField = (key) => {
       const st = ozStatus(p, key);
       const label = key === "2027" ? "Opportunity Zone (2027–2036)" : "Opportunity Zone (2018)";
@@ -143,6 +155,7 @@
       field("Flood zone (FEMA)", `<span id="c-flood" class="muted">checking…</span>`, p.x != null ? femaQueryUrl(p.x, p.y) : null),
       ozField("2027"),
       ozField("2018"),
+      demoField(),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];
     $("c-fields").innerHTML = fields.join("");

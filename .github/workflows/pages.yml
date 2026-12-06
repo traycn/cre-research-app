@@ -20,6 +20,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      generated_at: ${{ steps.meta.outputs.generated_at }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -29,7 +31,11 @@ jobs:
           cache-dependency-path: pipeline/requirements.txt
       - run: pip install -r pipeline/requirements.txt
       - name: Build parcel data from county sources
+        env:
+          CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
         run: python -m pipeline.build --out site/data
+      - id: meta
+        run: echo "generated_at=$(python -c "import json;print(json.load(open('site/data/meta.json'))['generated_at'])")" >> "$GITHUB_OUTPUT"
       - name: Summarize build
         run: |
           python - <<'EOF'
@@ -52,9 +58,26 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  live-check:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      - name: Check the live site serves this build
+        run: python -m pipeline.livecheck "${{ needs.deploy.outputs.page_url }}" --expect-generated-at "${{ needs.build.outputs.generated_at }}"
+

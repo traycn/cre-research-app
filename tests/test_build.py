@@ -5,7 +5,7 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import census_tracts, qoz
+from pipeline.sources import acs, census_tracts, qoz
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
 
@@ -29,11 +29,12 @@ SQUARE = [[[-120.3, 34.3], [-119.5, 34.3], [-119.5, 34.6], [-120.3, 34.6], [-120
 
 
 class FakeResp:
-    def __init__(self, payload=None, url="https://example.test", content=b""):
-        self._p, self.url, self.content = payload, url, content
+    def __init__(self, payload=None, url="https://example.test", content=b"", status=200):
+        self._p, self.url, self.content, self.status_code = payload, url, content, status
 
     def raise_for_status(self):
-        pass
+        if self.status_code >= 400:
+            raise b.requests.HTTPError(f"HTTP {self.status_code}")
 
     def json(self):
         return self._p
@@ -54,6 +55,15 @@ class FakeSession:
         for key, spec in qoz.LISTS.items():
             if url == spec["url"]:
                 return FakeResp(url=url, content=make_xlsx(REF[key]["tracts"], as_numbers=(key == "2018")))
+        if url.startswith("https://api.census.gov/data/2025"):
+            return FakeResp(None, url, status=404)
+        if url.startswith("https://api.census.gov/data/"):
+            hdr = ["NAME"] + list(acs.VARIABLES)
+            vals = ["3000", "85000", "36.5", "1200", "60", "1140", "570", "1600", "64"]
+            if params.get("for", "").startswith("tract"):
+                return FakeResp([hdr + ["state", "county", "tract"], ["Tract 30.01"] + vals + ["06", "083", "003001"],
+                                 ["Tract 9800"] + ["0", "-666666666", "-666666666", "0", "0", "0", "0", "0", "0"] + ["06", "083", "980000"]], url)
+            return FakeResp([hdr + ["state", "county"], ["Santa Barbara County"] + ["3000", "92000", "34.0", "1300", "70", "1230", "600", "1700", "70"] + ["06", "083"]], url)
         rows = self.parcels if url == b.PARCEL_LAYER else self.landuse
         if url == b.LANDUSE_LAYER and self.landuse_fails:
             return FakeResp({"error": {"code": 500, "message": "down"}})
@@ -88,7 +98,8 @@ def test_fetch_all_respects_limit(small_page):
     assert len(got) == 3
 
 
-def test_build_writes_files_and_joins_land_use(tmp_path, small_page):
+def test_build_writes_files_and_joins_land_use(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
     parcels = [
         parcel_feature("071-220-016", "5320 OVERPASS RD", 45206.77, 1.14),
         parcel_feature("039-231-036", "1115 STATE ST", 14795.7, 0.03),
@@ -109,6 +120,12 @@ def test_build_writes_files_and_joins_land_use(tmp_path, small_page):
     assert meta["oz"]["2027"]["tracts"] == [x[5:] for x in REF["2027"]["tracts"]]
     assert meta["oz"]["2027"]["period"] == "2027-01-01 through 2036-12-31"
     assert set(meta["tracts"]) == {"2010", "2020"}
+    assert meta["acs"]["year"] == 2024 and meta["acs"]["survey"] == "ACS 5-year 2020-2024"
+    assert "test-key" not in json.dumps(meta)              # the key never reaches outputs
+    t = meta["acs"]["tracts"]["003001"]
+    assert (t["population"], t["median_household_income"], t["renter_pct"], t["vacancy_pct"], t["unemployment_pct"]) == (3000, 85000, 50.0, 5.0, 4.0)
+    assert meta["acs"]["tracts"]["980000"]["median_household_income"] is None   # ACS sentinel -> null
+    assert result["quality"]["acs"]["sum_vs_county_pct_diff"] == 0.0
 
     q = result["quality"]["fields"]
     assert q["oz_lists"]["matched"] == 2
@@ -118,6 +135,14 @@ def test_build_writes_files_and_joins_land_use(tmp_path, small_page):
     assert q["land_use"]["matched"] == 1  # "NURSERIES,GREENHOUSES" == "Nurseries, Greenhouses" after normalizing
     # 1115 State St: 0.03 ac vs 14,796 SF polygon is a >10% gap
     assert result["quality"]["consistency"]["acreage_vs_polygon_gap_over_10pct"] == 1
+
+
+def test_build_warns_without_census_key(tmp_path, small_page, monkeypatch):
+    monkeypatch.delenv("CENSUS_API_KEY", raising=False)
+    s = FakeSession([parcel_feature("071-220-016", "5320 OVERPASS RD", 45207, 1.14)], [])
+    result = b.build(tmp_path, session=s)
+    assert result["meta"]["acs"] is None
+    assert any("CENSUS_API_KEY" in w for w in result["meta"]["warnings"])
 
 
 def test_build_keeps_going_when_land_use_is_down(tmp_path, small_page):
@@ -196,3 +221,47 @@ def test_point_in_tract_with_hole():
     assert census_tracts.assign_tract(1, 1, tracts) == "A"
     assert census_tracts.assign_tract(5, 5, tracts) is None
     assert census_tracts.assign_tract(11, 5, tracts) is None
+
+
+
+# ---------- live-site check ----------
+from pipeline import livecheck
+
+
+class LiveSession:
+    def __init__(self, meta, parcels, quality, pages=None):
+        self.headers = {}
+        self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
+        self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "grids/catalogs.json": '{"catalogs":{}}'}
+
+    def get(self, url, params=None, timeout=None):
+        path = url.split("/site/", 1)[1]
+        if path in self.files:
+            return FakeResp(self.files[path], url)
+        r = FakeResp(None, url, status=200 if path in self.pages else 404)
+        r.text, r.ok = self.pages.get(path, ""), path in self.pages
+        return r
+
+
+def _live_ok():
+    meta = {"generated_at": "2026-12-06T03:41:25+00:00", "parcel_count": 1,
+            "oz": {"2027": {"period": "2027-01-01 through 2036-12-31"}}}
+    parcels = [{"a": "071-220-016", "s": "5320 OVERPASS RD", "t20": "003001"}]
+    quality = {"fields": {k: {"compared": 2, "matched": 2} for k in livecheck.GATED}}
+    return meta, parcels, quality
+
+
+def test_livecheck_passes_on_good_site():
+    meta, parcels, quality = _live_ok()
+    assert livecheck.check("https://x.test/site/", meta["generated_at"], 0, LiveSession(meta, parcels, quality)) == []
+
+
+def test_livecheck_catches_stale_deploy_and_bad_data():
+    meta, parcels, quality = _live_ok()
+    stale = livecheck.check("https://x.test/site/", "2099-01-01T00:00:00+00:00", 0, LiveSession(meta, parcels, quality))
+    assert stale and "never matched" in stale[0]
+    quality["fields"]["oz_lists"]["matched"] = 1
+    parcels[0]["t20"] = "999999"
+    probs = livecheck.check("https://x.test/site/", meta["generated_at"], 0, LiveSession(meta, parcels, quality, pages={"": "x"}))
+    joined = " ".join(probs)
+    assert "oz_lists" in joined and "Reference parcel" in joined and "grid.html" in joined

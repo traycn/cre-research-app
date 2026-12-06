@@ -49,3 +49,10 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *2018 end date:* no end date is shown for the 2018 designations. Sources disagree (2026 vs 2028), and IRS Notice 2026-40 sets transition rules; the site links the notices. The 2027 designation is stated as 2027-01-01 through 2036-12-31 (IRS Notice 2026-67).
 - *Gate:* the build won't publish if either spreadsheet's county tracts differ from the IRS notice, or if a golden parcel's tract differs from the Census geocoder value.
 - *Why:* OZ status is a tax fact investors rely on, it changes on 2027-01-01, and Crexi's logged-out flags reflect only the 2018 list (e.g. 411 State St).
+
+**D-13 (2026-12-05), Accepted.** Pull requests are merged automatically once CI, Verify and the full build-check pass. After each deploy, an automated `live-check` job confirms the live site serves the new build (matching build time, pages load, parcel count, the reference parcel's facts, quality gate at 100%, the 2027 OZ list), and Claude also checks the live site in a browser.
+- *Why:* the owner's standing instruction (2026-12-05), recorded in CLAUDE.md.
+
+**D-14 (2026-12-05), Accepted.** Location demographics come from the Census ACS 5-year estimates by 2020 tract, taking the newest release available (2025, then 2024, then 2023): population, median household income, median age, housing units, vacancy %, renter %, unemployment %. County values are shown for comparison.
+- *Not gated:* if the key or API is unavailable, the build publishes with a warning.
+- *Consistency:* the sum of tract populations vs the county estimate is reported. ACS "not available" sentinels become null. The key never appears in outputs.
