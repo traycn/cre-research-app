@@ -21,7 +21,7 @@ import time
 
 import requests
 
-from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales
+from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -39,6 +39,7 @@ GOLDEN = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden_parc
 QOZ_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "qoz_06083.json"
 CMBS_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "cmbs_reference.json"
 SALES_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "sales_reference.json"
+ZILLOW_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "zillow_reference.json"
 COUNTY_PREFIX = "06083"
 
 # Short keys keep parcels.json small; meta.json documents them.
@@ -135,7 +136,8 @@ def _norm(text: str | None) -> str:
 def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tolerance: float = 0.02,
                    oz_lists: dict | None = None, qoz_reference: pathlib.Path = QOZ_REFERENCE,
                    cmbs_records: list[dict] | None = None, cmbs_reference: pathlib.Path = CMBS_REFERENCE,
-                   sales_data: dict | None = None, sales_reference: pathlib.Path = SALES_REFERENCE) -> dict:
+                   sales_data: dict | None = None, sales_reference: pathlib.Path = SALES_REFERENCE,
+                   zillow_data: dict | None = None, zillow_reference: pathlib.Path = ZILLOW_REFERENCE) -> dict:
     """Score the build against hand-verified golden parcels, field by field."""
     by_apn = {p["a"]: p for p in parcels}
     with golden_path.open(newline="", encoding="utf-8") as f:
@@ -143,7 +145,7 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
 
     fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
               ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists",
-               "cmbs_reference", "sales_reference")}
+               "cmbs_reference", "sales_reference", "zillow_reference")}
 
     def score(field, apn, ok, got=None, expected=None):
         fields[field]["compared"] += 1
@@ -207,6 +209,20 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
                         and r["sale_date"] == exp["sale_date"]), None)
             ok = got is not None and all(got.get(k) == v for k, v in exp.items())
             score("sales_reference", exp["apn"], ok, None if got is None else {k: got.get(k) for k in exp}, exp)
+
+    # Zillow values hand-read from the CSVs must still agree within tolerance (reported, not gated:
+    # Zillow revises its smoothed indexes).
+    if zillow_data:
+        ref = json.loads(zillow_reference.read_text(encoding="utf-8"))
+        tol = ref["tolerance_pct"] / 100
+        for exp in ref["records"]:
+            reg = zillow_data["regions"].get(exp["geo"], {}).get(exp["region"], {})
+            series = dict((reg.get(exp["dataset"]) or {}).get("series", []))
+            if exp["month"] not in series:
+                continue
+            got = series[exp["month"]]
+            label = f"{exp['dataset']} {exp['region']} {exp['month']}"
+            score("zillow_reference", label, abs(got - exp["value"]) <= tol * exp["value"], got, round(exp["value"], 2))
 
     for v in fields.values():
         v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
@@ -299,6 +315,14 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             r["price_per_land_sf_polygon"] = round(r["est_sale_price"] / p["sf"], 2)
     (out_dir / "sales.json").write_text(json.dumps((sales_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
 
+    # Zillow Research market indexes (optional; context only, D-18).
+    zillow_data = None
+    try:
+        zillow_data = zillow.collect(session)
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"Zillow Research data unavailable: {exc}")
+    (out_dir / "zillow.json").write_text(json.dumps(zillow_data or {"unavailable": True}, separators=(",", ":")), encoding="utf-8")
+
     # CMBS loan records from SEC EDGAR (optional; failures are warnings). Run last: it sets the SEC User-Agent.
     cmbs_data = None
     try:
@@ -357,6 +381,11 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "uses": sorted(sbc_sales.INCOME_USES), "source": sales_data["source_url"], "retrieved_at": t_sales,
             "price_basis": sales_data["price_basis"],
             "note": "County search covers residential uses only; office, retail and industrial sales are not published there."},
+        "zillow": None if zillow_data is None else {
+            "attribution": zillow_data["attribution"], "source_page": zillow_data["source_page"],
+            "terms": zillow_data["terms"], "files": zillow_data["files"],
+            "regions": {g: len(v) for g, v in zillow_data["regions"].items()},
+            "note": zillow_data["note"]},
         "comps": {"source": f"https://github.com/{repo}/issues?q=label%3Acomp", "count": len(comps_out),
                   "verified": sum(1 for c in comps_out if c["verified"]), "excluded": comps_excluded,
                   "form": f"https://github.com/{repo}/issues/new?template=comp-submission.yml"},
@@ -372,7 +401,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     quality = quality_report(parcels, oz_lists=oz_lists, cmbs_records=(cmbs_data or {}).get("records"),
-                             sales_data=sales_data)
+                             sales_data=sales_data, zillow_data=zillow_data)
     quality["acs"] = acs_check(parcels, acs_data)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}

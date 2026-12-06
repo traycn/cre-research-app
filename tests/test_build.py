@@ -5,7 +5,8 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, cmbs, qoz, sbc_sales
+from pipeline.sources import acs, census_tracts, cmbs, qoz, sbc_sales, zillow
+from tests.test_zillow import ZSession
 from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
@@ -50,6 +51,8 @@ class FakeSession:
         self.issues = []
         self.cmbs_on = False
         self.sales_fail = False
+        self.zillow_fail = False
+        self._z = ZSession()
         self.headers = {}
         self.calls = []
 
@@ -57,8 +60,15 @@ class FakeSession:
         self.calls.append((url, {"post": True}))
         r = FakeResp(None, url); r.text = sales_last_page(); return r
 
-    def get(self, url, params=None, timeout=None, headers=None):
+    def head(self, url, **kw):
+        if self.zillow_fail:
+            return FakeResp(None, url, status=403)
+        return self._z.head(url, **kw)
+
+    def get(self, url, params=None, timeout=None, headers=None, stream=False):
         self.calls.append((url, dict(params or {})))
+        if url.startswith(zillow.BASE):
+            return self._z.get(url, stream=stream)
         if url == sbc_sales.SALES_URL:
             if self.sales_fail:
                 return FakeResp(None, url, status=503)
@@ -103,6 +113,7 @@ def parcel_feature(apn, situs="1 MAIN ST", sf=1000.0, acreage=0.02, x=-119.8, y=
 @pytest.fixture(autouse=True)
 def sales_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(sbc_sales, "CACHE", tmp_path_factory.mktemp("sales-cache"))
+    monkeypatch.setattr(zillow, "CACHE", tmp_path_factory.mktemp("zillow-cache"))
     monkeypatch.setenv("SALES_YEARS", "1")
 
 
@@ -262,7 +273,7 @@ class LiveSession:
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
         self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
-                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]"}
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]", "data/zillow.json": "{}"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -374,3 +385,23 @@ def test_gate_blocks_when_sales_parser_regresses():
     # A window that doesn't hold the reference sale isn't scored.
     other = {"windows": [{"start": "2025-01-01", "end": "2025-06-30"}], "records": []}
     assert b.quality_report(parcels, sales_data=other)["fields"]["sales_reference"]["compared"] == 0
+
+
+def test_build_writes_zillow_context(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    result = b.build(tmp_path, session=FakeSession([parcel_feature("071-220-016")], []))
+    zj = json.loads((tmp_path / "zillow.json").read_text())
+    assert "93117" in zj["regions"]["zip"] and zj["attribution"].startswith("Data: Zillow")
+    assert result["meta"]["zillow"]["regions"]["zip"] == 2
+    f = result["quality"]["fields"]["zillow_reference"]
+    assert f["compared"] == 4 and f["matched"] == 4
+    assert "zillow_reference" not in b.GATED_FIELDS
+
+
+def test_build_survives_zillow_outage(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    s.zillow_fail = True
+    result = b.build(tmp_path, session=s)
+    assert json.loads((tmp_path / "zillow.json").read_text()) == {"unavailable": True}
+    assert any("Zillow Research data unavailable" in w for w in result["meta"]["warnings"])

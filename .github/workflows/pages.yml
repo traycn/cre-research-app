@@ -45,6 +45,12 @@ jobs:
           path: .cache/sales
           key: county-sales-${{ github.run_id }}
           restore-keys: county-sales-
+      - name: Cache Zillow county extracts (refreshed when Zillow publishes)
+        uses: actions/cache@v6
+        with:
+          path: .cache/zillow
+          key: zillow-${{ github.run_id }}
+          restore-keys: zillow-
       - name: Build parcel data from county sources
         env:
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}

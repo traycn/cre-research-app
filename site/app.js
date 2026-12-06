@@ -19,6 +19,8 @@
   let byApn = new Map();
   let meta = null;
   let cmbsByApn = new Map();
+  let salesByApn = new Map();
+  let zillow = null;
   let map = null;
   let shapeLayer = null;
   let openSeq = 0;
@@ -56,6 +58,8 @@
       $("q").focus();
       if (q) renderQuality(q);
       loadJson("data/cmbs.json").then((rs) => { rs.forEach((r) => { if (r.apn) cmbsByApn.set(r.apn, [...(cmbsByApn.get(r.apn) || []), r]); }); routeFromHash(); }).catch(() => {});
+      loadJson("data/sales.json").then((rs) => { rs.forEach((r) => { if (r.apn) salesByApn.set(r.apn, [...(salesByApn.get(r.apn) || []), r]); }); routeFromHash(); }).catch(() => {});
+      loadJson("data/zillow.json").then((z) => { zillow = z; routeFromHash(); }).catch(() => {});
       if (meta.warnings && meta.warnings.length) $("status").textContent += ` · ${meta.warnings.length} build warning(s)`;
       routeFromHash();
     } catch (err) {
@@ -133,6 +137,26 @@
       const note = `${A.survey}, 2020 tract 06083${p.t20}. County: median HH income ${money0(c.median_household_income)}, renters ${pct(c.renter_pct)}, unemployment ${pct(c.unemployment_pct)}.`;
       return field("Tract demographics", html, A.source_url, note);
     };
+    // Zillow market indexes for the parcel's ZIP (falls back to city, then county). Context, not comps.
+    const marketField = () => {
+      if (!zillow || !zillow.regions) return field("Market context (Zillow)", "—", null, "Zillow data not in this build");
+      const R = zillow.regions || {};
+      const zip = (String(p.c || "").match(/\b(9\d{4})\s*$/) || [])[1];
+      const city = String(p.c || "").split(",")[0].trim().toLowerCase();
+      const cityReg = Object.values(R.city || {}).find((c) => c.name.toLowerCase() === city);
+      const county = Object.values(R.county || {})[0], metro = Object.values(R.metro || {})[0];
+      const pick = (k) => [[R.zip && R.zip[zip], `ZIP ${zip}`], [cityReg, cityReg && cityReg.name], [county, "county"]].find(([r]) => r && r[k] && r[k].latest != null) || [null, null];
+      const chg = (s) => [s.yoy_pct != null ? `${s.yoy_pct > 0 ? "+" : ""}${s.yoy_pct}% 1-yr` : "", s.five_yr_pct != null ? `${s.five_yr_pct > 0 ? "+" : ""}${s.five_yr_pct}% 5-yr` : ""].filter(Boolean).join(", ");
+      const part = (k, label, money) => { const [r, where] = pick(k); if (!r) return ""; const s = r[k]; return `${label} ${money(s.latest)} <span class="muted">(${esc(where)}, ${esc(s.month)}${chg(s) ? "; " + chg(s) : ""})</span>`; };
+      const rent = part("zori_all", "Typical rent", (v) => "$" + num(v) + "/mo");
+      const value = part("zhvi", "Typical home value", (v) => "$" + num(v));
+      const mf = metro && metro.zori_mf && metro.zori_mf.latest != null ? `Multifamily rent (metro) $${num(metro.zori_mf.latest)}/mo <span class="muted">(${esc(metro.zori_mf.month)}${chg(metro.zori_mf) ? "; " + chg(metro.zori_mf) : ""})</span>` : "";
+      const html = [rent, mf, value].filter(Boolean).join("<br>") || "—";
+      return field("Market context (Zillow)", html, zillow.source_page, `${zillow.attribution} Modeled indexes for context, not comps.`);
+    };
+    const saleFields = () => (salesByApn.get(p.a) || []).slice(0, 2).map((r) => field("Recorded sale (county)",
+      `${r.est_sale_price != null ? "$" + num(r.est_sale_price) : "no price"} · ${esc(r.sale_date)} · ${esc(r.property_use)}${r.problems && r.problems.length ? ` <span class="muted">(${esc(r.problems.join("; "))})</span>` : ""}`,
+      r.assessor_url, "County Recent Sales search; price estimated from transfer tax."));
     const ozField = (key) => {
       const st = ozStatus(p, key);
       const label = key === "2027" ? "Opportunity Zone (2027–2036)" : "Opportunity Zone (2018)";
@@ -158,6 +182,8 @@
       ozField("2027"),
       ozField("2018"),
       demoField(),
+      marketField(),
+      ...saleFields(),
       ...(cmbsByApn.get(p.a) || []).map((r) => field("CMBS loan record",
         `UW NOI $${num(r.uw_noi)} · appraised $${num(r.appraised_value)}${r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : ""}${r.occupancy_pct != null ? ` · occupancy ${r.occupancy_pct}%` : ""}`,
         r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.`)),
