@@ -4,6 +4,15 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: North county facts via the Census Geocoder (PR B)
+
+**What changed**
+- New `pipeline/sources/geocode.py` (batch geocoder, cache, miss retry). The build geocodes sales and CMBS records with no South Coast parcel, then assigns 2010/2020 tracts and OZ status from the TIGER polygons (D-24). `meta.geocode` holds the counts; `geocode_reference` is gated (3 hand-checked addresses).
+- Site: the sales and CMBS tables show tract and an "OZ 2027" flag for every record (marked "geocoded" when from the geocoder). The grid gives geocoded records address, tracts, OZ, ACS, distance and a live flood check instead of "not in parcel data".
+- Tests: 135 offline (city-line parsing, batch CSV parsing, cache and 90-day miss retry, build geocoding with cache reuse, reference gate, outage). Headless Chrome: a geocoded record in the grid shows tract, OZ, ACS and distance, with no page errors.
+
+---
+
 ## 2026-12-06: 10-year sales, record linking, drift checks (PR A of the owner-approved plan)
 
 **Context.** The owner asked for everything I can do without them, done in sequence: (A) 10-year sales, record linking, drift checks; (B) north county facts via the Census geocoder; (C) suggested comps, auto-filled grid rows, adjustment hints; (D) CMBS monthly loan data; (E) government lease records; (F) a visual check after deploy and more golden parcels.

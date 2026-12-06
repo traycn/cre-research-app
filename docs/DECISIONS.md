@@ -116,3 +116,9 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Sales ↔ CMBS:* linked by APN, else by normalized street address and city, and stored both ways (`cmbs_ids`, `sale_ids`).
 - *Drift:* each build reads the live site's previous `meta.json` and compares source counts (parcels, sales, CMBS, zoning, Zillow ZIPs, ACS tracts, 2027 OZ tracts). A parcel drop of more than 5% **refuses to publish**; any other source dropping more than 20%, or to zero, is a warning. Results are in `meta.drift` and on the data-quality panel. If the live site can't be read, drift is skipped with a note.
 - *Why:* more sale comps; repeat sales give a factual appreciation figure for time adjustments; drift catches a broken feed before it replaces good data on the site.
+
+**D-24 (2026-12-06), Accepted.** Records outside the South Coast parcel layer (north county, Carpinteria, some condos) get location facts from the **US Census Geocoder** batch service (free, primary).
+- *Method:* sales without a parcel, and CMBS records without an APN, are geocoded by address. Coordinates go through the same TIGER 2010/2020 tract polygons used for parcels, giving tracts, Opportunity Zone status (2018/2027), ACS demographics (site lookup) and distance; the grid also checks the flood zone live at the point. Each record keeps `geo` with match type, matched address and a one-line geocoder URL to re-check.
+- *Cache:* by normalized address in `actions/cache`; misses are retried after 90 days.
+- *Verification:* three addresses hand-checked in the Census Geocoder (Lompoc, Carpinteria, Santa Maria; tracts from both vintages) are gated as `geocode_reference` whenever the build geocodes them. Match counts and unmatched addresses are in `meta.geocode`.
+- *Limits:* a geocoded point is an address-range interpolation, not a parcel; there's no lot size or zoning there.
