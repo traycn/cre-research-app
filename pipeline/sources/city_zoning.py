@@ -24,7 +24,7 @@ LAYERS = [PORTAL + "AccelaParcelMasterTestOct2026/MapServer/1",
           PORTAL + "AccelaParcelMasterTEST/MapServer/1"]
 AUD_LAYER = ("https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
              "AUD_Multi_Unit_Analysis_Parcels/FeatureServer/0")
-WANTED = ("apn", "zone", "ludesignations", "czjurisdiction")
+WANTED = ("apn", "zone", "ludesignations", "czjurisdiction", "majortransit")
 FORBIDDEN = ("owner", "mail", "mzip", "maddress", "contact")   # never request these
 TIMEOUT = 60
 
@@ -69,6 +69,8 @@ def fetch(session, fetch_all) -> dict:
                     rec["gp"] = gp.strip()
                 if str(a.get(m.get("czjurisdiction", ""), "")).strip().lower() == "yes":
                     rec["cz"] = True
+                if str(a.get(m.get("majortransit", ""), "")).strip().lower() == "yes":
+                    rec["mt"] = True
                 out[apn] = rec
             if not out:
                 raise RuntimeError("no zoned parcels returned")

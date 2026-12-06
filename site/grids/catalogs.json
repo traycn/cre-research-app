@@ -481,6 +481,11 @@
       "source": "FEMA National Flood Hazard Layer"
     },
     {
+      "key": "major_transit",
+      "label": "Near major transit (City)",
+      "source": "City of Santa Barbara parcel master (majorTransit)"
+    },
+    {
       "key": "oz_2018",
       "label": "Opportunity Zone, 2018 designation",
       "source": "CDFI Fund list / IRS Notice 2018-48 (2010 tracts)"

@@ -60,6 +60,7 @@ FIELD_KEY = {
     "z": "City of Santa Barbara zoning (City parcels only)",
     "gp": "City General Plan / Local Coastal Plan land-use designation",
     "cz": "In the City's Coastal Zone jurisdiction (true when yes)",
+    "mt": "Near a major transit stop per the City (true when yes)",
 }
 
 

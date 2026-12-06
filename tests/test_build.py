@@ -55,7 +55,7 @@ class FakeSession:
         self.geocode_miss_all = False
         self.zoning_fail = set()   # layer URLs that error
         self.zoning = [
-            {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-"}},
+            {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-", "majorTransit": "Yes"}},
             {"attributes": {"APN": "039-051-022", "zone": "R-MH", "luDesignations": "Medium High Density Residential", "czJurisdiction": "Yes"}},
         ]
         self.aud = [{"attributes": {"APN": "039-051-022", "Zone": "R-MH"}}, {"attributes": {"APN": "039-231-036", "Zone": "C-2"}}]
@@ -91,7 +91,7 @@ class FakeSession:
                 if layer in self.zoning_fail:
                     return FakeResp({"error": {"code": 500, "message": "down"}}, url)
                 if url == layer:
-                    names = ["OBJECTID", "APN", "zone", "luDesignations", "czJurisdiction", "ownerName", "mailingAddress1"]
+                    names = ["OBJECTID", "APN", "zone", "luDesignations", "czJurisdiction", "majorTransit", "ownerName", "mailingAddress1"]
                     return FakeResp({"fields": [{"name": n} for n in names]}, url)
                 assert "owner" not in params.get("outFields", "").lower() and params.get("outFields") != "*"
                 rows = self.aud if layer == city_zoning.AUD_LAYER else self.zoning
@@ -447,6 +447,7 @@ def test_build_joins_city_zoning_and_checks_reference(tmp_path, small_page, monk
     by = {p["a"]: p for p in json.loads((tmp_path / "parcels.json").read_text())}
     assert by["039-231-036"]["z"] == "C-G" and by["039-231-036"]["gp"].startswith("Commercial")
     assert by["039-051-022"]["cz"] is True and "cz" not in by["039-231-036"]
+    assert by["039-231-036"]["mt"] is True and "mt" not in by["039-051-022"]
     assert "z" not in by["071-220-016"]
     f = result["quality"]["fields"]["zoning_reference"]
     assert f["compared"] == 3 and f["matched"] == 3
