@@ -32,10 +32,10 @@
   let compsDb = [];
   const compsLoad = loadJson("data/comps.json").then((c) => { compsDb = c; }).catch(() => { compsDb = []; });
   // County recorded sales and CMBS loan records: facts for a column, never rents.
-  let salesDb = [], cmbsDb = [], zillow = null;
+  let salesDb = [], cmbsDb = [], zillow = null, gsaDb = [];
   const recordsLoad = Promise.all([loadJson("data/sales.json").catch(() => []), loadJson("data/cmbs.json").catch(() => []),
-    loadJson("data/zillow.json").catch(() => null)])
-    .then(([s, c, z]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; zillow = z && z.regions ? z : null; });
+    loadJson("data/zillow.json").catch(() => null), loadJson("data/leases_gsa.json").catch(() => [])])
+    .then(([s, c, z, g]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; zillow = z && z.regions ? z : null; gsaDb = Array.isArray(g) ? g : []; });
   const CMBS_TYPE = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i };
   const n0 = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
   function saleText(r) {
@@ -58,6 +58,10 @@
     const addSale = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: saleText(r), url: r.assessor_url, note: "county, transfer-tax price" }); } };
     const addCmbs = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: cmbsText(r), url: r.source_url, note: "lender underwriting, not a sale" }); } };
     const ref = col.record_ref;
+    if (ref && ref.kind === "gsa") {
+      const r = gsaDb.find((x) => x.id === ref.id);
+      if (r) out.push({ text: `Federal lease ${r.lease_number || ""}: ${n0(r.rsf)} RSF, ${r.effective || "?"} to ${r.expiration || "?"}${r.rent_per_rsf ? `, $${r.rent_per_rsf}/RSF/yr` : ", rent not published"}`, url: ref.url, note: "GSA IOLP" });
+    }
     if (ref && ref.kind === "sale") addSale(salesDb.find((r) => r.id === ref.id));
     if (ref && ref.kind === "cmbs") addCmbs(cmbsDb.find((r) => r.id === ref.id));
     const apn = normApn(col.apn);
@@ -359,6 +363,16 @@
   // Load a submitted comp (with rent) or a sale/CMBS record (facts only) into column t.
   function applyPick(t, raw) {
       const [kind, id] = raw.includes(":") ? [raw.slice(0, raw.indexOf(":")), raw.slice(raw.indexOf(":") + 1)] : ["comp", raw];
+      if (kind === "gsa") {
+        const r = gsaDb.find((x) => x.id === id);
+        if (!r) { delete t.record_ref; saveDraft(); render(); return Promise.resolve(); }
+        delete t.comp_ref;
+        t.name = r.name ? `${r.name} (${r.address})` : r.address;
+        t.record_ref = { kind, id, url: (parcelMeta && parcelMeta.gsa_leases && parcelMeta.gsa_leases.source) || null, prefilled: [] };
+        if (r.rent_per_rsf) { t.rent = { base: r.rent_per_rsf }; t.record_ref.prefilled.push("base rent (GSA annual rent ÷ RSF; federal leases are usually full service)"); }
+        if (r.apn) t.apn = r.apn; else delete t.apn;
+        return linkParcel(t, r).then(() => { autofill(t); updateDistances(); saveDraft(); render(); });
+      }
       if (kind === "sale" || kind === "cmbs") {
         const r = (kind === "sale" ? salesDb : cmbsDb).find((x) => x.id === id);
         if (!r) { delete t.record_ref; saveDraft(); render(); return Promise.resolve(); }
@@ -414,6 +428,9 @@
         c.rent && c.rent.base != null ? `$${c.rent.base}` : c.sale_price ? "$" + n0(c.sale_price) : "", c.building_sf || (c.parcel && c.parcel.sf)));
     salesDb.filter((r) => r.arms_length && (!ptype || r.property_type === ptype)).forEach((r) =>
       add("sale:" + r.id, `${r.address}, ${r.city_line.split(",")[0]}`, "recorded sale", r, r.sale_date, r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "", (r.parcel && r.parcel.sf) || r.land_sf_from_acreage));
+    if (!ptype || ptype === "office") gsaDb.forEach((r) =>
+      add("gsa:" + r.id, `${r.name || "Federal lease"}, ${r.address}, ${r.city}`, r.rent_per_rsf ? "lease" : "federal lease", r, r.effective,
+        r.rent_per_rsf ? `$${r.rent_per_rsf}/RSF` : `${n0(r.rsf)} RSF`, r.rsf));
     cmbsDb.filter((r) => !ptype || !TYPE_RX[ptype] || TYPE_RX[ptype].test(r.property_type || "")).forEach((r) =>
       add("cmbs:" + r.id, `${r.property_name}, ${r.city || ""}`, "CMBS loan", r, r.filed, r.uw_egi_per_sf != null ? `$${r.uw_egi_per_sf}/SF rev` : "", null));
     const taken = new Set(grid.comps.map((c) => c.comp_ref ? "comp:" + c.comp_ref.id : c.record_ref ? c.record_ref.kind + ":" + c.record_ref.id : ""));

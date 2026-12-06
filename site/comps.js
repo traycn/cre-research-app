@@ -5,7 +5,7 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const n0 = (v) => (v == null ? "" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
   const m2 = (v) => (v == null ? "" : "$" + Number(v).toFixed(2));
-  let comps = [], meta = null, cmbsRecs = [], sales = [], zillow = null;
+  let comps = [], meta = null, cmbsRecs = [], sales = [], zillow = null, gsa = [];
 
   async function load(path) { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error(path + ": " + r.status); return r.json(); }
 
@@ -97,7 +97,8 @@
     const rentVal = (c) => (c.rent.effective != null ? c.rent.effective : c.rent.base);
     const cm = (t) => cmbsRecs.filter((r) => CMBS_TYPE[t].test(r.property_type || ""));
     const rows = [
-      ["Lease rate (effective, else base)", "Submitted lease comps", (t) => stat(leases(t).filter((c) => mf(t) ? c.rent.unit === "per unit per month" : c.rent.unit !== "per unit per month").map(rentVal)), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
+      ["Lease rate (effective, else base)", "Submitted lease comps; office also GSA federal leases (when GSA publishes rent)", (t) => stat([...leases(t).filter((c) => mf(t) ? c.rent.unit === "per unit per month" : c.rent.unit !== "per unit per month").map(rentVal),
+        ...(t === "office" ? gsa.map((r) => r.rent_per_rsf) : [])]), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
       ["Revenue (underwritten EGI)", "CMBS loan records: rent + reimbursements + other income, lender underwriting", (t) => stat(cm(t).map((r) => (mf(t) ? (r.uw_egi_per_unit != null ? r.uw_egi_per_unit / 12 : null) : r.uw_egi_per_sf))), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
       ["NOI (underwritten)", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.uw_noi_per_unit : r.uw_noi_per_sf))), (t) => (mf(t) ? "/unit/yr" : "/SF/yr")],
       ["Appraised value", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.appraised_value_per_unit : r.appraised_value_per_sf))), (t) => (mf(t) ? "/unit" : "/SF")],
@@ -118,6 +119,21 @@
     if (!t20) return geo && geo.match && geo.x == null ? `<br><span class="muted small">not geocoded</span>` : "";
     const oz = meta && meta.oz && meta.oz["2027"] && meta.oz["2027"].tracts.includes(t20);
     return `<br><span class="muted small">tract ${esc(t20)}${!parcel && geo ? " (geocoded)" : ""}</span>${oz ? ` <span class="small"><strong>OZ 2027</strong></span>` : ""}`;
+  }
+
+  function renderGsa() {
+    const t = $("f-type").value, k = $("f-comp").value;
+    const list = (k === "sale" || (t && t !== "office" && t !== "other")) ? [] : gsa.slice().sort((a, b) => String(b.effective || "").localeCompare(String(a.effective || "")));
+    const head = `<tr><th>Building · address</th><th>RSF</th><th>Vacant SF</th><th>Lease start</th><th>Expires</th><th>Annual rent</th><th>Rent /RSF/yr</th><th>Lease #</th></tr>`;
+    const rows = list.map((r) => `<tr>
+      <td class="label">${esc(r.name || "")}<br><span class="muted">${esc(r.address)}, ${esc(r.city)}</span>${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}${placeFacts(r.parcel, r.geo)}</td>
+      <td class="num">${n0(r.rsf)}</td><td class="num">${n0(r.available_sf)}</td>
+      <td class="label date">${esc(r.effective || "")}</td><td class="label date">${esc(r.expiration || "")}</td>
+      <td class="num">${r.annual_rent != null ? "$" + n0(r.annual_rent) : `<span class="muted">not published</span>`}</td>
+      <td class="num">${m2(r.rent_per_rsf)}</td><td class="label small">${esc(r.lease_number || "")}</td></tr>`).join("");
+    $("gsa").innerHTML = head + (rows || `<tr><td class="label" colspan="8">No federal leases${t || k ? " match these filters" : ""}.</td></tr>`);
+    const m = meta && meta.gsa_leases;
+    $("gsa-status").textContent = m ? `${list.length} of ${m.records} leases · ${m.has_annual_rent ? `${m.with_rent} with rent` : "this GSA release has no annual rent column"} · ${m.release} · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "GSA lease inventory not in this build.";
   }
 
   function renderSales() {
@@ -180,7 +196,7 @@
   }
 
   $("z-geo").addEventListener("change", renderZillow);
-  ["f-type", "f-comp", "f-verified", "f-arms"].forEach((id) => $(id).addEventListener("change", () => { render(); renderSales(); renderCmbs(); }));
+  ["f-type", "f-comp", "f-verified", "f-arms"].forEach((id) => $(id).addEventListener("change", () => { render(); renderSales(); renderCmbs(); renderGsa(); }));
   (async () => {
     try {
       [comps, meta, cmbsRecs, sales] = await Promise.all([load("data/comps.json"), load("data/meta.json"),
@@ -188,6 +204,7 @@
       if (meta.comps && meta.comps.form) $("submit").href = meta.comps.form;
       render(); renderSales(); renderCmbs(); renderPsf();
       load("data/zillow.json").then((z) => { zillow = z; renderZillow(); }).catch(() => renderZillow());
+      load("data/leases_gsa.json").then((g) => { gsa = Array.isArray(g) ? g : []; renderGsa(); renderPsf(); }).catch(() => renderGsa());
     } catch (e) { $("status").textContent = "Could not load comps (" + e.message + ")."; }
   })();
 })();

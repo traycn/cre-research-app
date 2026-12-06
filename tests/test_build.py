@@ -5,7 +5,7 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, city_zoning, cmbs, geocode, qoz, sbc_sales, zillow
+from pipeline.sources import acs, census_tracts, city_zoning, cmbs, geocode, gsa_leases, qoz, sbc_sales, zillow
 from tests.test_zillow import ZSession
 from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
@@ -112,6 +112,19 @@ class FakeSession:
                      "_source": {"ciks": ["0001979859"], "form": "FWP", "file_date": "2023-06-20",
                                  "display_names": ["Benchmark 2023-B39 Mortgage Trust  (CIK 0001979859)"]}}] if self.cmbs_on else []
             return FakeResp({"hits": {"total": {"value": len(hits)}, "hits": hits}}, url)
+        if url == gsa_leases.PACKAGE_API:
+            return FakeResp({"result": {"resources": [{"name": "2026 - 12 - 4 - IOLP Leases.xlsx", "url": "https://example.test/iolp-leases.xlsx", "last_modified": "2026-12-04"},
+                                                      {"name": "2026 - 12 - 4 - IOLP Buildings.xlsx", "url": "https://example.test/iolp-buildings.xlsx"}]}}, url)
+        if url == "https://example.test/iolp-leases.xlsx":
+            import io as _io
+            from openpyxl import Workbook
+            wb = Workbook(); ws = wb.active
+            ws.append(["Location Code", "Real Property Asset Name", "Street Address", "City", "State", "Zip Code", "Building Rentable Square Feet",
+                       "Available Square Feet", "Lease Number", "Lease Effective Date", "Lease Expiration Date"])
+            ws.append(["CA1234", "FEDERAL OFFICE", "5320 OVERPASS RD", "GOLETA", "CA", "93111", 12000, 0, "LCA01234", "2021-03-01", "2031-02-28"])
+            ws.append(["CA9999", "OTHER", "1 MAIN ST", "FRESNO", "CA", "93721", 5000, 0, "LCA09999", "2020-01-01", "2030-01-01"])
+            buf = _io.BytesIO(); wb.save(buf)
+            return FakeResp(None, url, content=buf.getvalue())
         if url.startswith("https://data.sec.gov/submissions/CIK"):
             return FakeResp({"filings": {"recent": {"accessionNumber": ["0001888524-26-021024", "0001888524-25-000001"],
                                                     "filingDate": ["2026-11-25", "2025-11-25"], "form": ["ABS-EE", "ABS-EE"]}}}, url)
@@ -310,7 +323,7 @@ class LiveSession:
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
         self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
-                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]", "data/zillow.json": "{}"}
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]", "data/zillow.json": "{}", "data/leases_gsa.json": "[]"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -554,3 +567,15 @@ def test_build_attaches_cmbs_monthly_performance(tmp_path, small_page, monkeypat
     assert (f["compared"], f["matched"]) == (1, 1)
     assert result["meta"]["cmbs"]["monthly"]["records_with_performance"] == 1
     assert "reference" not in result["meta"]["cmbs"]["monthly"]
+
+
+def test_build_collects_gsa_leases(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016", "5320 OVERPASS RD")], [])
+    result = b.build(tmp_path, session=s)
+    leases = json.loads((tmp_path / "leases_gsa.json").read_text())
+    assert [l["city"] for l in leases] == ["Goleta"]
+    l = leases[0]
+    assert l["rsf"] == 12000 and l["apn"] == "071-220-016" and l["parcel"]["sf"] == 1000 and l["rent_per_rsf"] is None
+    m = result["meta"]["gsa_leases"]
+    assert m["records"] == 1 and m["has_annual_rent"] is False and m["with_rent"] == 0

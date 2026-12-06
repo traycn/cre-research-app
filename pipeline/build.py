@@ -22,7 +22,7 @@ import time
 import requests
 
 from pipeline import drift, linking
-from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning, geocode, cmbs_abs
+from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning, geocode, cmbs_abs, gsa_leases
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -420,6 +420,19 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         r["apn_candidates"] = apns if len(apns) > 1 else []
     sales_records = (sales_data or {}).get("records", [])
 
+    # Federal leases (GSA IOLP) in the county (optional; D-27).
+    gsa = None
+    try:
+        gsa = gsa_leases.collect(session)
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"GSA lease inventory unavailable: {exc}")
+    for i, r in enumerate((gsa or {}).get("records", [])):
+        r["id"] = f"gsa-{r.get('lease_number') or r.get('location_code') or i}"
+        apns = by_situs.get(cmbs.address_key(r.get("address")) or "", [])
+        r["apn"] = apns[0] if len(apns) == 1 else None
+        p = by_apn.get(r["apn"]) if r["apn"] else None
+        r["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20", "z")}
+
     # Coordinates, tracts and OZ status for records outside the South Coast parcel layer (D-24; optional).
     need = []
     for r in sales_records:
@@ -429,6 +442,9 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         street = cmbs.address_key(r.get("address"))
         if not r.get("apn") and street:
             need.append((r, (street, r.get("city") or "", "CA", str(r.get("zip") or "")[:5])))
+    for r in (gsa or {}).get("records", []):
+        if not r.get("parcel") and r.get("address"):
+            need.append((r, (r["address"], r.get("city") or "", "CA", r.get("zip") or "")))
     geocoded, geo_stats = [], None
     if need:
         try:
@@ -457,6 +473,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     repeat_links = linking.link_repeat_sales(sales_records)
     loan_links = linking.link_sales_cmbs(sales_records, (cmbs_data or {}).get("records", []))
     (out_dir / "sales.json").write_text(json.dumps(sales_records, separators=(",", ":")), encoding="utf-8")
+    (out_dir / "leases_gsa.json").write_text(json.dumps((gsa or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
     (out_dir / "cmbs.json").write_text(json.dumps((cmbs_data or {}).get("records", []), separators=(",", ":")), encoding="utf-8")
 
     parcels.sort(key=lambda p: p["a"])
@@ -497,6 +514,11 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "cross_check": zoning_check,
             "note": "City of Santa Barbara only. Unincorporated county zoning isn't published as a public data service."},
         "geocode": geo_stats,
+        "gsa_leases": None if gsa is None else {
+            "source": gsa["source_url"], "release": gsa["release"], "retrieved_at": gsa["retrieved_at"],
+            "records": len(gsa["records"]), "with_rent": sum(1 for r in gsa["records"] if r.get("rent_per_rsf")),
+            "has_annual_rent": gsa["has_annual_rent"], "columns_found": gsa["columns_found"],
+            "note": "Federal leases administered by GSA. Rent per RSF appears only if the release includes an annual rent column."},
         "sales": None if sales_data is None else {
             "records": len(sales_data["records"]),
             "arms_length": sum(1 for r in sales_data["records"] if r["arms_length"]),
