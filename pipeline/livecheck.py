@@ -42,7 +42,8 @@ def check(base: str, expect_generated_at: str | None, wait_s: int = 600, session
             return [f"Live meta.json generated_at {got!r} never matched the build {expect_generated_at!r}"]
         time.sleep(15)
 
-    for page, marker in (("", "CRE Research"), ("grid.html", "Comparison grid"), ("grids/catalogs.json", "catalogs")):
+    for page, marker in (("", "CRE Research"), ("grid.html", "Comparison grid"), ("comps.html", "Comps"),
+                         ("grids/catalogs.json", "catalogs"), ("data/comps.json", "[")):
         r = s.get(base + page, timeout=30)
         if r.status_code != 200 or marker not in r.text:
             problems.append(f"{page or 'index.html'}: HTTP {r.status_code}, marker {marker!r} {'missing' if r.ok else ''}")

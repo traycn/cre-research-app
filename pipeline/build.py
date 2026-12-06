@@ -21,7 +21,7 @@ import time
 
 import requests
 
-from pipeline.sources import acs, census_tracts, qoz
+from pipeline.sources import acs, census_tracts, comps as comps_src, qoz
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -243,6 +243,20 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     else:
         warnings.append("CENSUS_API_KEY not set; demographics skipped")
 
+    # Comp database from GitHub Issue form submissions (optional; a failure is a warning).
+    comps_out, comps_excluded = [], []
+    repo = os.environ.get("GITHUB_REPOSITORY", "traycn/cre-research-app")
+    try:
+        issues = comps_src.fetch_issues(session, repo, os.environ.get("GITHUB_TOKEN") or None)
+        comps_out, comps_excluded = comps_src.from_issues(issues)
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"Comp submissions unavailable: {exc}")
+    by_apn = {p["a"]: p for p in parcels}
+    for c in comps_out:
+        p = by_apn.get(c["apn"])
+        c["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20")}
+    (out_dir / "comps.json").write_text(json.dumps(comps_out, separators=(",", ":")), encoding="utf-8")
+
     parcels.sort(key=lambda p: p["a"])
     (out_dir / "parcels.json").write_text(json.dumps(parcels, separators=(",", ":")), encoding="utf-8")
 
@@ -266,6 +280,9 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
                    "source_notice": o["notice"], "notice_name": o["notice_name"], "retrieved_at": o["retrieved_at"]}
                for k, o in oz_lists.items()},
         "oz_transition_notice": qoz.TRANSITION_NOTICE,
+        "comps": {"source": f"https://github.com/{repo}/issues?q=label%3Acomp", "count": len(comps_out),
+                  "verified": sum(1 for c in comps_out if c["verified"]), "excluded": comps_excluded,
+                  "form": f"https://github.com/{repo}/issues/new?template=comp-submission.yml"},
         "acs": None if acs_data is None else {k: acs_data[k] for k in
                                                ("year", "survey", "source_url", "retrieved_at", "county", "tracts")},
         "live_in_browser": {

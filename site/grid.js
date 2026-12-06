@@ -29,6 +29,8 @@
   const FEMA_LAYER = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query";
   const ASSESSOR_PAGE = "https://sbcassessor.com/Assessor/details.aspx?apn=";
   let parcels = null, parcelMeta = null, parcelLoad = null;
+  let compsDb = [];
+  const compsLoad = loadJson("data/comps.json").then((c) => { compsDb = c; }).catch(() => { compsDb = []; });
   const normApn = (s) => { const d = String(s || "").replace(/\D/g, ""); return d.length === 9 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : null; };
   function loadParcels() {
     if (!parcelLoad) {
@@ -153,6 +155,12 @@
     const span = (ci) => (ci === "s" ? "" : ' colspan="2"');
     h += `<tr class="facts"><td class="label"><strong>APN</strong> <span class="muted">(links public records)</span></td>` +
       cols.map(([ci, c]) => `<td${span(ci)}><input data-ci="${ci}" data-f="apn" placeholder="e.g. 071-220-016" value="${esc(c.apn || "")}"></td>`).join("") + `</tr>`;
+    h += `<tr class="facts"><td class="label">Load from comp database</td><td class="shade"></td>` + comps.map((c, i) => {
+      const sameType = compsDb.filter((x) => !grid.property_type || x.property_type === grid.property_type || !x.property_type);
+      const opts = sameType.map((x) => `<option value="${x.id}"${c.comp_ref && c.comp_ref.id === x.id ? " selected" : ""}>#${x.id} ${esc(x.address)} (${esc(x.comp_type || "")}, ${esc(x.date || "")})</option>`).join("");
+      const ref = c.comp_ref ? ` <a class="src" href="${esc(c.comp_ref.url)}" target="_blank" rel="noopener">${esc(c.comp_ref.status || "source")}${c.comp_ref.verified ? " ✓" : ""}</a>` : "";
+      return `<td colspan="2" class="fact"><select data-ci="${i}" data-f="comp_ref"><option value="">${sameType.length ? "— choose —" : "no comps yet"}</option>${opts}</select>${ref}</td>`;
+    }).join("") + `</tr>`;
     (cfg.fact_rows || []).forEach((fr) => {
       h += `<tr class="facts"><td class="label indent" title="Source: ${esc(fr.source)}">${esc(fr.label)}</td>` +
         cols.map(([ci]) => `<td${span(ci)} class="fact" id="fact-${ci}-${fr.key}"></td>`).join("") + `</tr>`;
@@ -266,6 +274,18 @@
     const raw = el.value;
     if (el.dataset.f === "name") t.name = raw;
     else if (el.dataset.f === "rated_by" || el.dataset.f === "rated_on") { if (raw === "") delete t[el.dataset.f]; else t[el.dataset.f] = raw; }
+    else if (el.dataset.f === "comp_ref") {
+      const x = compsDb.find((c) => String(c.id) === raw);
+      if (!x) { delete t.comp_ref; saveDraft(); render(); return; }
+      const r = x.rent || {};
+      t.name = x.address || t.name;
+      t.comp_ref = { id: x.id, url: x.url, status: x.status, verified: x.verified, date: x.date, lease_type: r.lease_type || null };
+      t.rent = {};
+      ["base", "concessions", "pass_throughs", "tenant_improvements"].forEach((k) => { if (r[k] != null) t.rent[k] = r[k]; });
+      if (x.apn) t.apn = x.apn;
+      linkParcel(t).then(() => { updateDistances(); saveDraft(); render(); });
+      return;
+    }
     else if (el.dataset.f === "apn") {
       t.apn = raw.trim();
       if (!normApn(t.apn)) { delete t.facts; saveDraft(); refresh(); return; }
@@ -342,6 +362,7 @@
   (async () => {
     try {
       cfg = await loadJson("grids/catalogs.json");
+      await compsLoad;
       E.configure(cfg);
       const params = new URLSearchParams(location.search);
       const q = params.get("g");
