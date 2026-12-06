@@ -22,7 +22,7 @@
       const unit = r.unit === "per unit per month" ? "/unit/mo" : r.unit ? "/SF/yr" : "";
       return `<tr>
         <td class="label"><a href="${esc(c.url)}" target="_blank" rel="noopener">${c.id}</a>${c.verified ? ' <span title="verified by a maintainer">✓</span>' : ""}</td>
-        <td class="label">${esc(c.date || "")}</td><td class="label">${esc(c.property_type || "")}</td><td class="label">${esc(c.comp_type || "")}</td>
+        <td class="label date">${esc(c.date || "")}</td><td class="label">${esc(c.property_type || "")}</td><td class="label">${esc(c.comp_type || "")}</td>
         <td class="label">${esc(c.address)}<br><a class="src" href="./#apn=${esc(c.apn || "")}">${esc(c.apn || "no APN")}</a></td>
         <td class="label">${esc(c.status || "")}</td><td class="num">${n0(c.building_sf)}</td><td class="num">${n0(c.rsf)}</td>
         <td class="num">${c.sale_price != null ? "$" + n0(c.sale_price) : ""}</td><td class="num">${m2(c.price_per_sf)}</td>
@@ -44,7 +44,7 @@
     const head = `<tr><th>Filed</th><th>Property · address</th><th>Type</th><th>Built / renov.</th><th>Size</th><th>Occupancy</th>` +
       `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>UW revenue /SF/yr</th><th>UW NOI /SF</th><th>Value /SF</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
     const rows = list.map((r) => `<tr>
-      <td class="label">${esc(r.filed || "")}</td>
+      <td class="label date">${esc(r.filed || "")}</td>
       <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
       <td class="label">${esc(r.property_type || "")}${r.property_subtype ? `<br><span class="muted">${esc(r.property_subtype)}</span>` : ""}</td>
       <td class="label">${esc(r.year_built || "")}${r.year_renovated && !/NAP|N\/A/i.test(r.year_renovated) ? " / " + esc(r.year_renovated) : ""}</td>
@@ -84,8 +84,8 @@
       ["Revenue (underwritten EGI)", "CMBS loan records: rent + reimbursements + other income, lender underwriting", (t) => stat(cm(t).map((r) => (mf(t) ? (r.uw_egi_per_unit != null ? r.uw_egi_per_unit / 12 : null) : r.uw_egi_per_sf))), (t) => (mf(t) ? "/unit/mo" : "/SF/yr")],
       ["NOI (underwritten)", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.uw_noi_per_unit : r.uw_noi_per_sf))), (t) => (mf(t) ? "/unit/yr" : "/SF/yr")],
       ["Appraised value", "CMBS loan records", (t) => stat(cm(t).map((r) => (mf(t) ? r.appraised_value_per_unit : r.appraised_value_per_sf))), (t) => (mf(t) ? "/unit" : "/SF")],
-      ["Sale price per building SF", "Submitted sale comps and county recorded sales", (t) => stat([...comps.filter((c) => c.comp_type === "sale" && c.property_type === t).map((c) => c.price_per_sf),
-        ...sales.filter((r) => r.arms_length && r.property_type === t).map((r) => r.price_per_building_sf)]), () => "/SF"],
+      ["Sale price per building SF", "Submitted sale comps and county recorded sales (not shown for land)", (t) => (t === "land" ? null : stat([...comps.filter((c) => c.comp_type === "sale" && c.property_type === t).map((c) => c.price_per_sf),
+        ...sales.filter((r) => r.arms_length && r.property_type === t).map((r) => r.price_per_building_sf)])), () => "/SF"],
       ["Sale price per land SF", "County recorded sales (GIS polygon, else acreage)", (t) => stat(sales.filter((r) => r.arms_length && r.property_type === t).map((r) => (r.parcel && r.parcel.sf ? r.price_per_land_sf_polygon : r.price_per_land_sf))), () => "/SF"],
     ];
     const money = (v) => "$" + (v >= 100 ? n0(v) : Number(v).toFixed(2));
@@ -104,7 +104,7 @@
       const poly = r.parcel && r.parcel.sf, landSf = poly || r.land_sf_from_acreage;
       const perLand = poly ? r.price_per_land_sf_polygon : r.price_per_land_sf;
       return `<tr>
-      <td class="label">${esc(r.sale_date || "")}</td>
+      <td class="label date">${esc(r.sale_date || "")}</td>
       <td class="label">${esc(r.address)}<br><span class="muted">${esc(r.city_line || "")}</span><br>` +
         (r.parcel ? `<a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : `<span class="src">${esc(r.apn)}</span>`) +
         ` · <a class="src" href="${esc(r.assessor_url)}" target="_blank" rel="noopener">assessor</a></td>

@@ -4,6 +4,19 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Fix Comps page table layout
+
+**What changed**
+- PR #11 (rate per SF) merged as 445795b; deploy 47620401694 passed.
+- **Bug (reported by the owner with a screenshot):** on the Comps page, table cells stacked in the first columns. Cause: `site/style.css` had a page-wide `.label { display: block }` rule meant for the home-page search label. The Comps page loads `style.css` and `grid.css`, so every `<td class="label">` became a block. This had affected all Comps tables since the page was added; the live check only looked at data and status text, so it didn't catch layout.
+- Fix: the rule is scoped to `label.label`. A new offline test (`tests/test_site_css.py`) fails on any unscoped `.label` rule. Date cells no longer wrap. The rate-per-SF table no longer shows "sale price per building SF" for vacant land (follow-up from PR #11).
+- Verified in headless Chrome against a local build: every `td.label` in the five Comps tables computes as a table cell, every row's cells match its header, the grid page is unchanged, the search label is still a block, and there are no page errors.
+
+**Follow-ups**
+- City and county zoning by APN (next).
+
+---
+
 ## 2026-12-05: Rate per square foot; commercial year built/SF research
 
 **What changed**
