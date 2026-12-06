@@ -50,3 +50,7 @@
   .cgrid input, .cgrid select { background: transparent !important; box-shadow: none !important; -webkit-appearance: none; appearance: none; }
   .kpi { border: 1px solid #999; }
 }
+.cgrid td.fact { padding: 2px 8px; background: #f7fafc; white-space: nowrap; font-size: 12.5px; }
+.cgrid td.fact .src { font-size: 11px; margin-left: 4px; }
+.cgrid tr.facts td.label { background: #f2f6fb; }
+.cgrid input[type=date] { text-align: left; }

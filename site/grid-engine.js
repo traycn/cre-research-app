@@ -10,11 +10,13 @@
   let SCALE = ["poor", "fair", "good", "very good", "excellent"];
   let ALIASES = { great: "very good", "very good": "very good", vg: "very good", exc: "excellent" };
   let CATALOGS = {};
+  let MAX_AGE = 365;
 
   function configure(cfg) {
     if (cfg.rating_scale) SCALE = cfg.rating_scale;
     if (cfg.rating_aliases) ALIASES = cfg.rating_aliases;
     if (cfg.catalogs) CATALOGS = cfg.catalogs;
+    if (cfg.rating_max_age_days) MAX_AGE = cfg.rating_max_age_days;
   }
   // Cents, half away from zero, using the shortest decimal form of x (same as Python repr) so both engines agree.
   const r2 = (x) => (Math.abs(x) < 1e-9 ? 0 : (x < 0 ? -1 : 1) * Number(Math.round(Number(Math.abs(x) + "e2")) + "e-2"));
@@ -54,12 +56,33 @@
     return (c > s) - (c < s);
   }
 
+  const dayNum = (iso) => Math.floor(Date.parse(iso + "T00:00:00Z") / 864e5);
+  function asOf(grid) { return grid.as_of || new Date().toISOString().slice(0, 10); }
+
+  function ratingIssues(name, col, rows, asof) {
+    const feats = col.features || {};
+    const rated = rows.some((row) => row.kind === "rating" && ![undefined, null, ""].includes((feats[row.key] || {}).value));
+    if (!rated) return [];
+    const out = [];
+    if (!col.rated_by || !col.rated_on) {
+      const missing = [["rater", "rated_by"], ["date", "rated_on"]].filter(([, k]) => !col[k]).map(([x]) => x).join(" and ");
+      out.push({ level: "warning", comp: name, field: "rated_by", message: `Ratings have no ${missing}; record who inspected and when` });
+    }
+    if (col.rated_on) {
+      const age = dayNum(asof) - dayNum(col.rated_on);
+      if (age > MAX_AGE) out.push({ level: "warning", comp: name, field: "rated_on", message: `Ratings are ${age} days old (over 12 months); re-inspect` });
+    }
+    return out;
+  }
+
   function compute(grid) {
     const rows = rowsFor(grid);
     const subject = grid.subject || {};
     const sf = subject.features || {};
     const issues = [];
     const compsOut = [];
+    const asof = asOf(grid);
+    issues.push(...ratingIssues(subject.name || "Subject", subject, rows, asof));
     (grid.comps || []).forEach((comp, i) => {
       const name = comp.name || `Comparable ${i + 1}`;
       const eff = effectiveRent(comp.rent);
@@ -87,6 +110,7 @@
         else if (rel === 0 && adj) issues.push({ level: "warning", comp: name, field: row.key,
           message: `${row.label}: rated equal to subject but adjusted ${signed(adj)}` });
       });
+      issues.push(...ratingIssues(name, comp, rows, asof));
       total = r2(total);
       const adjusted = eff.used === null ? null : r2(eff.used + total);
       compsOut.push({ name, effective: eff, total_adjustments: total, adjusted_effective_rent: adjusted });

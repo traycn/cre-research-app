@@ -94,6 +94,15 @@
     ).join("") + (list.length > MAX_RESULTS ? `<li><button disabled><span class="muted">${num(list.length - MAX_RESULTS)} more. Keep typing to narrow.</span></button></li>` : "");
   }
 
+  // Best guess of grid type from county land use; the user can change it in the grid.
+  function guessType(lu) {
+    const s = String(lu || "").toUpperCase();
+    if (/INDUST|WAREHOUSE|MANUFACT|STORAGE|NURSER|GREENHOUSE/.test(s)) return "industrial";
+    if (/STORE|RETAIL|SHOPPING|RESTAURANT|SERVICE STATION|MARKET|BANK/.test(s)) return "retail";
+    if (/APARTMENT|MULTI|DUPLEX|TRIPLEX|FOURPLEX|UNITS/.test(s)) return "multifamily";
+    return "office";
+  }
+
   // ---------- card ----------
   function field(label, valueHtml, srcUrl, note) {
     return `<dt>${esc(label)}</dt><dd>${valueHtml}${srcUrl ? ` <a class="src" href="${esc(srcUrl)}" target="_blank" rel="noopener">source</a>` : ""}${note ? `<span class="note">${esc(note)}</span>` : ""}</dd>`;
@@ -129,7 +138,8 @@
 
     $("c-links").innerHTML =
       `<a href="${ASSESSOR_PAGE}${digits(p.a)}" target="_blank" rel="noopener">Assessor record (values, last transfer, jurisdiction) ↗</a>` +
-      `<a href="#apn=${esc(p.a)}">Link to this parcel</a>`;
+      `<a href="#apn=${esc(p.a)}">Link to this parcel</a>` +
+      `<a href="grid.html?subject=${esc(p.a)}&type=${guessType(p.lu)}">Open as subject in comparison grid</a>`;
 
     if (pushHash && location.hash !== `#apn=${p.a}`) history.replaceState(null, "", `#apn=${p.a}`);
     loadFlood(p, seq);

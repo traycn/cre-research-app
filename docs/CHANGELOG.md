@@ -4,6 +4,21 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Grids linked to parcels; rater and date per column
+
+**What changed**
+- Grid columns (subject and comps) take an **APN**. For South Coast parcels the grid fills in public-record facts from the nightly build, each with a source link: address, GIS lot SF, assessor acreage, county land use, FEMA flood zone (looked up live) and distance to the subject. Facts and source URLs are saved into the grid JSON and the CSV export (a "Public record facts" block). Parcels outside the build show "Not in South Coast parcel data" with an assessor-record link.
+- **Rated by / Rated on** per column. Both engines warn when a column has ratings but no rater or date, and when ratings are over 12 months old (`RATING_MAX_AGE_DAYS = 365`). The IREM sample now records its rater as the handbook and warns that its ratings are undated.
+- Parcel card → "Open as subject in comparison grid" (`grid.html?subject=APN&type=…`, type guessed from county land use).
+- `pipeline/grid_features.py`: `FACT_ROWS`, `RATING_MAX_AGE_DAYS`; `site/grids/catalogs.json` regenerated.
+- Tests: 43 offline (staleness at 399 days, no warning without ratings, CSV facts block, a parity variant with mixed rater states).
+
+**Follow-ups**
+- Opportunity Zone flags in facts (next).
+- Year built and building SF need a source (county roll or permits) before Age can be pre-filled.
+
+---
+
 ## 2026-12-05: Comparison grid engine (IREM p. 33 method, p. 41 layout)
 
 **What changed**

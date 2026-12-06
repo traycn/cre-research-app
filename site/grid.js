@@ -23,6 +23,65 @@
   // ---------- loading ----------
   async function loadJson(path) { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error(path + ": HTTP " + r.status); return r.json(); }
 
+  // ---------- parcel link: public-record facts per column ----------
+  const PARCEL_LAYER = "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/ParcelBaseMap/FeatureServer/0/query";
+  const LANDUSE_LAYER = "https://gisportal.santabarbaraca.gov/hosting/rest/services/Assessors_Parcels_County_Public/MapServer/0/query";
+  const FEMA_LAYER = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query";
+  const ASSESSOR_PAGE = "https://sbcassessor.com/Assessor/details.aspx?apn=";
+  let parcels = null, parcelMeta = null, parcelLoad = null;
+  const normApn = (s) => { const d = String(s || "").replace(/\D/g, ""); return d.length === 9 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : null; };
+  function loadParcels() {
+    if (!parcelLoad) {
+      parcelLoad = Promise.all([loadJson("data/parcels.json"), loadJson("data/meta.json")])
+        .then(([p, m]) => { parcels = new Map(p.map((x) => [x.a, x])); parcelMeta = m; })
+        .catch(() => { parcels = new Map(); parcelMeta = null; });
+    }
+    return parcelLoad;
+  }
+  const qs = (o) => new URLSearchParams(o).toString();
+  function miles(a, b) {
+    if (!a || !b || a.x == null || b.x == null) return null;
+    const R = 3958.8, rad = Math.PI / 180;
+    const dLat = (b.y - a.y) * rad, dLon = (b.x - a.x) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.y * rad) * Math.cos(b.y * rad) * Math.sin(dLon / 2) ** 2;
+    return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 100) / 100;
+  }
+  function factsFor(apn) {
+    const p = parcels && parcels.get(apn);
+    if (!p) return { not_found: true, sources: { assessor: ASSESSOR_PAGE + apn.replace(/-/g, "") } };
+    return {
+      address: [p.s, p.c].filter(Boolean).join(", "),
+      lot_sf: p.sf ?? null, acreage: p.ac ?? null, land_use: p.lu ?? null, x: p.x, y: p.y,
+      retrieved_at: parcelMeta ? parcelMeta.generated_at : null,
+      sources: {
+        gis: `${PARCEL_LAYER}?${qs({ where: `APN='${apn}'`, outFields: "APN,Situs1,Situs2,Acreage,Shape__Area", returnGeometry: "false", f: "json" })}`,
+        land_use: `${LANDUSE_LAYER}?${qs({ where: `apn='${apn}'`, outFields: "apn,landUse", returnGeometry: "false", f: "json" })}`,
+        assessor: ASSESSOR_PAGE + apn.replace(/-/g, ""),
+      },
+    };
+  }
+  async function linkParcel(col) {
+    await loadParcels();
+    const apn = normApn(col.apn);
+    if (!apn) { delete col.facts; return; }
+    col.apn = apn;
+    col.facts = factsFor(apn);
+    if (!col.facts.not_found && col.facts.x != null) {
+      const url = `${FEMA_LAYER}?${qs({ geometry: JSON.stringify({ x: col.facts.x, y: col.facts.y, spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "false", f: "json" })}`;
+      col.facts.sources.flood = url;
+      try {
+        const j = await (await fetch(url)).json();
+        const a = j.features && j.features[0] && j.features[0].attributes;
+        col.facts.flood_zone = a ? `Zone ${a.FLD_ZONE}${a.SFHA_TF === "T" ? " (special flood hazard area)" : ""}` : "Not mapped";
+        col.facts.flood_checked_at = new Date().toISOString().slice(0, 10);
+      } catch (e) { col.facts.flood_zone = null; col.facts.flood_failed = true; }
+    }
+  }
+  function updateDistances() {
+    const s = grid.subject.facts;
+    grid.comps.forEach((c) => { if (c.facts && !c.facts.not_found) c.facts.distance_mi = miles(s, c.facts); });
+  }
+
   function blankGrid(ptype) {
     const comp = (n) => ({ name: `Comparable ${n}`, rent: {}, features: {} });
     return { id: `new-${ptype}`, title: `${ptype[0].toUpperCase() + ptype.slice(1)} Comparison Grid`, property_type: ptype,
@@ -68,6 +127,18 @@
     h += `<tr><th></th><th>Subject</th>${comps.map((_, i) => `<th colspan="2">Comparable ${i + 1}</th>`).join("")}</tr>`;
     h += `<tr><td class="label"><strong>Property name</strong></td><td class="desc"><input data-ci="s" data-f="name" value="${esc(grid.subject.name)}"></td>` +
       comps.map((c, i) => `<td colspan="2"><input data-ci="${i}" data-f="name" value="${esc(c.name)}"></td>`).join("") + `</tr>`;
+    // parcel link + public-record facts + rater
+    const cols = [["s", grid.subject], ...comps.map((c, i) => [String(i), c])];
+    const span = (ci) => (ci === "s" ? "" : ' colspan="2"');
+    h += `<tr class="facts"><td class="label"><strong>APN</strong> <span class="muted">(links public records)</span></td>` +
+      cols.map(([ci, c]) => `<td${span(ci)}><input data-ci="${ci}" data-f="apn" placeholder="e.g. 071-220-016" value="${esc(c.apn || "")}"></td>`).join("") + `</tr>`;
+    (cfg.fact_rows || []).forEach((fr) => {
+      h += `<tr class="facts"><td class="label indent" title="Source: ${esc(fr.source)}">${esc(fr.label)}</td>` +
+        cols.map(([ci]) => `<td${span(ci)} class="fact" id="fact-${ci}-${fr.key}"></td>`).join("") + `</tr>`;
+    });
+    h += `<tr><td class="label">Rated by</td>` + cols.map(([ci, c]) => `<td${span(ci)}><input data-ci="${ci}" data-f="rated_by" placeholder="name" value="${esc(c.rated_by || "")}"></td>`).join("") + `</tr>`;
+    h += `<tr><td class="label">Rated on</td>` + cols.map(([ci, c]) => `<td${span(ci)}><input type="date" data-ci="${ci}" data-f="rated_on" value="${esc(c.rated_on || "")}"></td>`).join("") + `</tr>`;
+    h += `<tr><td class="gap" colspan="${2 + comps.length * 2}"></td></tr>`;
     // rent block
     RENT_ROWS.forEach(([key, label]) => {
       h += `<tr><td class="label">${esc(label)}</td><td class="shade"></td>` + comps.map((c, i) => {
@@ -102,7 +173,33 @@
   }
 
   // ---------- recompute without re-rendering inputs ----------
+  function fillFacts() {
+    const cols = [["s", grid.subject], ...grid.comps.map((c, i) => [String(i), c])];
+    const link = (url, text) => (url ? ` <a class="src" href="${esc(url)}" target="_blank" rel="noopener">${text || "source"}</a>` : "");
+    cols.forEach(([ci, c]) => {
+      const f = c.facts || {};
+      const S = f.sources || {};
+      const set = (key, html) => { const el = $(`fact-${ci}-${key}`); if (el) el.innerHTML = html; };
+      if (!c.apn) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); return; }
+      if (f.not_found) {
+        set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
+        ["lot_sf", "acreage", "land_use", "flood_zone", "distance_mi"].forEach((k) => set(k, ""));
+        return;
+      }
+      set("address", `${esc(f.address || "")}${link(S.assessor, "assessor")}`);
+      set("lot_sf", f.lot_sf != null ? `${Number(f.lot_sf).toLocaleString("en-US")}${link(S.gis)}` : "");
+      set("acreage", f.acreage ? `${f.acreage}${link(S.gis)}` : `<span class="muted">not recorded</span>`);
+      set("land_use", f.land_use ? `${esc(f.land_use)}${link(S.land_use)}` : `<span class="muted">none on record</span>`);
+      set("flood_zone", f.flood_zone ? `${esc(f.flood_zone)}${link(S.flood)}` : f.flood_failed ? `<span class="muted">lookup failed</span>${link(S.flood, "try source")}` : `<span class="muted">${f.x != null ? "checking…" : ""}</span>`);
+      set("distance_mi", ci === "s" ? `<span class="muted">subject</span>` : f.distance_mi != null ? `${f.distance_mi}` : "");
+    });
+    const asof = grid.subject.facts && grid.subject.facts.retrieved_at;
+    $("g-unit").textContent = `All figures are ${grid.rent_unit || "per annual rentable square foot"}.` +
+      (asof ? ` Public-record facts from the data build of ${new Date(asof).toLocaleDateString()}; flood zones checked live.` : "");
+  }
+
   function refresh() {
+    fillFacts();
     const res = E.compute(grid);
     res.comps.forEach((c, i) => {
       const e = c.effective;
@@ -141,6 +238,13 @@
     const t = target(ci);
     const raw = el.value;
     if (el.dataset.f === "name") t.name = raw;
+    else if (el.dataset.f === "rated_by" || el.dataset.f === "rated_on") { if (raw === "") delete t[el.dataset.f]; else t[el.dataset.f] = raw; }
+    else if (el.dataset.f === "apn") {
+      t.apn = raw.trim();
+      if (!normApn(t.apn)) { delete t.facts; saveDraft(); refresh(); return; }
+      linkParcel(t).then(() => { updateDistances(); if (ci === "s" || t.facts) saveDraft(); refresh(); });
+      return;
+    }
     else if (el.dataset.r) { t.rent = t.rent || {}; if (raw === "") delete t.rent[el.dataset.r]; else t.rent[el.dataset.r] = Number(raw); }
     else if (el.dataset.k) {
       t.features = t.features || {};
@@ -212,8 +316,19 @@
     try {
       cfg = await loadJson("grids/catalogs.json");
       E.configure(cfg);
-      const q = new URLSearchParams(location.search).get("g");
-      await start(q ? `grids/${q.replace(/[^a-z0-9_-]/gi, "")}.json` : "grids/irem-sample.json");
+      const params = new URLSearchParams(location.search);
+      const q = params.get("g");
+      const subj = normApn(params.get("subject"));
+      if (subj) {
+        const ptype = (cfg.catalogs[params.get("type")] ? params.get("type") : "office");
+        await start("new:" + ptype, { useDraft: false });
+        grid.subject.apn = subj;
+        await linkParcel(grid.subject);
+        if (grid.subject.facts && grid.subject.facts.address) grid.subject.name = grid.subject.facts.address.split(",")[0];
+        render(); saveDraft();
+      } else {
+        await start(q ? `grids/${q.replace(/[^a-z0-9_-]/gi, "")}.json` : "grids/irem-sample.json");
+      }
     } catch (e) {
       $("grid").innerHTML = `<tr><td class="label">Could not load the grid (${esc(e.message)}).</td></tr>`;
     }

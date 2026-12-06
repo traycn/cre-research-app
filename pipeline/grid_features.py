@@ -98,3 +98,16 @@ CATALOGS: dict[str, list[dict]] = {
         _row("transit", "Transit access", "Location detail", source="GIS distances"),
     ],
 }
+
+
+# Public-record facts shown at the top of a grid column when it is linked to a parcel (APN).
+# They document each property with sourced values; they are not used in the rent math.
+FACT_ROWS = [
+    {"key": "address", "label": "Address", "source": "County assessor GIS parcel layer"},
+    {"key": "lot_sf", "label": "Lot size, GIS polygon (SF)", "source": "County assessor GIS parcel layer"},
+    {"key": "acreage", "label": "Assessor acreage (ac)", "source": "County assessor GIS parcel layer"},
+    {"key": "land_use", "label": "County land use", "source": "County assessor public parcel layer"},
+    {"key": "flood_zone", "label": "FEMA flood zone", "source": "FEMA National Flood Hazard Layer"},
+    {"key": "distance_mi", "label": "Distance to subject (mi)", "source": "Computed from parcel centroids"},
+]
+RATING_MAX_AGE_DAYS = 365

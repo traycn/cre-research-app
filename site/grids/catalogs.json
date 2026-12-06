@@ -448,5 +448,38 @@
         "source": "GIS distances"
       }
     ]
-  }
+  },
+  "fact_rows": [
+    {
+      "key": "address",
+      "label": "Address",
+      "source": "County assessor GIS parcel layer"
+    },
+    {
+      "key": "lot_sf",
+      "label": "Lot size, GIS polygon (SF)",
+      "source": "County assessor GIS parcel layer"
+    },
+    {
+      "key": "acreage",
+      "label": "Assessor acreage (ac)",
+      "source": "County assessor GIS parcel layer"
+    },
+    {
+      "key": "land_use",
+      "label": "County land use",
+      "source": "County assessor public parcel layer"
+    },
+    {
+      "key": "flood_zone",
+      "label": "FEMA flood zone",
+      "source": "FEMA National Flood Hazard Layer"
+    },
+    {
+      "key": "distance_mi",
+      "label": "Distance to subject (mi)",
+      "source": "Computed from parcel centroids"
+    }
+  ],
+  "rating_max_age_days": 365
 }
