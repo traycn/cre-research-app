@@ -112,9 +112,14 @@ class FakeSession:
                      "_source": {"ciks": ["0001979859"], "form": "FWP", "file_date": "2023-06-20",
                                  "display_names": ["Benchmark 2023-B39 Mortgage Trust  (CIK 0001979859)"]}}] if self.cmbs_on else []
             return FakeResp({"hits": {"total": {"value": len(hits)}, "hits": hits}}, url)
-        if url == gsa_leases.PACKAGE_API:
-            return FakeResp({"result": {"resources": [{"name": "2026 - 12 - 4 - IOLP Leases.xlsx", "url": "https://example.test/iolp-leases.xlsx", "last_modified": "2026-12-04"},
-                                                      {"name": "2026 - 12 - 4 - IOLP Buildings.xlsx", "url": "https://example.test/iolp-buildings.xlsx"}]}}, url)
+        if url == gsa_leases.DATASET_PAGE:
+            r = FakeResp(None, url)
+            r.text = ('<a href="https://inventory.data.gov/d/r/a/download/2026-5-15-iolp-leases.xlsx">old</a>'
+                      '<a href="https://inventory.data.gov/d/r/b/download/2026-12-4-iolp-leases.xlsx">new</a>'
+                      '<a href="https://inventory.data.gov/d/r/c/download/2026-12-4-iolp-buildings.xlsx">bldg</a>')
+            return r
+        if url == "https://inventory.data.gov/d/r/b/download/2026-12-4-iolp-leases.xlsx":
+            url = "https://example.test/iolp-leases.xlsx"
         if url == "https://example.test/iolp-leases.xlsx":
             import io as _io
             from openpyxl import Workbook
@@ -579,3 +584,4 @@ def test_build_collects_gsa_leases(tmp_path, small_page, monkeypatch):
     assert l["rsf"] == 12000 and l["apn"] == "071-220-016" and l["parcel"]["sf"] == 1000 and l["rent_per_rsf"] is None
     m = result["meta"]["gsa_leases"]
     assert m["records"] == 1 and m["has_annual_rent"] is False and m["with_rent"] == 0
+    assert m["release"] == "2026-12-4-iolp-leases.xlsx"

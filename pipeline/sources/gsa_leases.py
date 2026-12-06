@@ -1,8 +1,8 @@
 """GSA Inventory of Owned and Leased Properties (IOLP), leases in Santa Barbara County (D-27).
 
-Source: the newest "IOLP Leases" spreadsheet on data.gov (catalog package
-`inventory-of-owned-and-leased-properties-iolp`, found through the CKAN API, since the file name changes
-with each release). Federal leases list the building address, rentable SF, available (vacant) SF, lease
+Source: the newest "IOLP Leases" spreadsheet on data.gov, found by reading the dataset page
+(catalog.data.gov/dataset/inventory-of-owned-and-leased-properties-iolp) because the file name changes with
+each release and data.gov's old CKAN API was retired. Federal leases list the building address, rentable SF, available (vacant) SF, lease
 number and lease effective/expiration dates. If a release also carries an annual rent column, rent per
 RSF is derived; otherwise the leases are shown as facts (size, term, vacancy) with no rent. The build
 reports which case applied.
@@ -15,7 +15,7 @@ import re
 
 from pipeline.sources.cmbs import COUNTY_PLACES
 
-PACKAGE_API = "https://catalog.data.gov/api/3/action/package_show?id=inventory-of-owned-and-leased-properties-iolp"
+DATASET_PAGE = "https://catalog.data.gov/dataset/inventory-of-owned-and-leased-properties-iolp"
 TIMEOUT = 300
 
 COLS = {
@@ -40,12 +40,18 @@ def _norm(h) -> str:
 
 
 def latest_leases_url(session) -> tuple[str, str]:
-    j = session.get(PACKAGE_API, timeout=60).json()
-    res = [r for r in j["result"]["resources"] if re.search(r"leases", r.get("name", ""), re.I) and str(r.get("url", "")).lower().endswith(".xlsx")]
-    if not res:
-        raise RuntimeError("No IOLP leases spreadsheet listed on data.gov")
-    res.sort(key=lambda r: r.get("last_modified") or r.get("created") or "", reverse=True)
-    return res[0]["url"], res[0].get("name", "")
+    """Newest leases spreadsheet linked from the data.gov dataset page (the old CKAN API now returns 404)."""
+    r = session.get(DATASET_PAGE, timeout=60)
+    r.raise_for_status()
+    urls = set(re.findall(r'https://inventory\.data\.gov/[^"\'\s<>]+?iolp-leases\.xlsx', r.text, re.I))
+    if not urls:
+        raise RuntimeError("No IOLP leases spreadsheet linked from the data.gov dataset page")
+
+    def stamp(u):
+        m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})-iolp-leases", u)
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else (0, 0, 0)
+    best = max(urls, key=stamp)
+    return best, best.rsplit("/", 1)[-1]
 
 
 def _date(v) -> str | None:
