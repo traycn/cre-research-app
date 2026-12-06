@@ -269,3 +269,28 @@ def address_key(addr: str | None) -> str | None:
     words = re.sub(r"[.,]", " ", street).upper().split()
     words = [_DIR.get(w, _SUFFIX.get(w, w)) for w in words]
     return f"{m.group(1)} {' '.join(words)}"
+
+
+def record_id(r: dict) -> str:
+    """Stable id from the filing URL and property name (survives rebuilds)."""
+
+    return "cmbs-" + hashlib.sha1(f"{r.get('source_url')}|{r.get('property_name')}".encode()).hexdigest()[:10]
+
+
+def dedupe(records: list[dict]) -> list[dict]:
+    """Merge the same loan reported in several deals (pari passu notes): same property and the same
+    underwritten NOI and appraised value. Keeps the most complete row (then the newest filing) and
+    lists the other deals in `also_in`. Different NOI or value (e.g. a later refinance) stays separate."""
+    def prop_key(r):
+        k = address_key(r.get("address")) or re.sub(r"[^a-z0-9]", "", (r.get("property_name") or "").lower())
+        return (k, re.sub(r"[^a-z]", "", (r.get("city") or "").lower()), r.get("uw_noi"), r.get("appraised_value"))
+    groups: dict = {}
+    for r in records:
+        groups.setdefault(prop_key(r), []).append(r)
+    out = []
+    for rows in groups.values():
+        rows.sort(key=lambda r: (len(r.get("missing") or []), -int(re.sub(r"\D", "", r.get("filed") or "0") or 0)))
+        keep = dict(rows[0])
+        keep["also_in"] = [{"deal": r.get("deal"), "filed": r.get("filed"), "source_url": r.get("source_url")} for r in rows[1:]]
+        out.append(keep)
+    return out

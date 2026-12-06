@@ -31,6 +31,35 @@
   let parcels = null, parcelMeta = null, parcelLoad = null;
   let compsDb = [];
   const compsLoad = loadJson("data/comps.json").then((c) => { compsDb = c; }).catch(() => { compsDb = []; });
+  // County recorded sales and CMBS loan records: facts for a column, never rents.
+  let salesDb = [], cmbsDb = [];
+  const recordsLoad = Promise.all([loadJson("data/sales.json").catch(() => []), loadJson("data/cmbs.json").catch(() => [])])
+    .then(([s, c]) => { salesDb = Array.isArray(s) ? s : []; cmbsDb = Array.isArray(c) ? c : []; });
+  const CMBS_TYPE = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i };
+  const n0 = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  function saleText(r) { return `Sale ${r.est_sale_price != null ? "$" + n0(r.est_sale_price) : "(no price)"} · ${r.sale_date} · ${r.property_use}`; }
+  function cmbsText(r) {
+    const bits = [`CMBS: UW NOI ${r.uw_noi != null ? "$" + n0(r.uw_noi) : "n/a"}`, `appraised ${r.appraised_value != null ? "$" + n0(r.appraised_value) : "n/a"}` +
+      (r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : "")];
+    if (r.occupancy_pct != null) bits.push(`occupancy ${r.occupancy_pct}%`);
+    if (r.year_built) bits.push(`built ${r.year_built}`);
+    if (r.units) bits.push(`${n0(r.units)} ${r.unit_of_measure || ""}`.trim());
+    return bits.join(" · ") + (r.filed ? ` (filed ${r.filed})` : "");
+  }
+  function recordsFor(col) {
+    const out = [], seen = new Set();
+    const addSale = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: saleText(r), url: r.assessor_url, note: "county, transfer-tax price" }); } };
+    const addCmbs = (r) => { if (r && !seen.has(r.id)) { seen.add(r.id); out.push({ text: cmbsText(r), url: r.source_url, note: "lender underwriting, not a sale" }); } };
+    const ref = col.record_ref;
+    if (ref && ref.kind === "sale") addSale(salesDb.find((r) => r.id === ref.id));
+    if (ref && ref.kind === "cmbs") addCmbs(cmbsDb.find((r) => r.id === ref.id));
+    const apn = normApn(col.apn);
+    if (apn) {
+      salesDb.filter((r) => r.apn === apn).slice(0, 2).forEach(addSale);
+      cmbsDb.filter((r) => r.apn === apn).forEach(addCmbs);
+    }
+    return out;
+  }
   const normApn = (s) => { const d = String(s || "").replace(/\D/g, ""); return d.length === 9 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : null; };
   function loadParcels() {
     if (!parcelLoad) {
@@ -155,11 +184,23 @@
     const span = (ci) => (ci === "s" ? "" : ' colspan="2"');
     h += `<tr class="facts"><td class="label"><strong>APN</strong> <span class="muted">(links public records)</span></td>` +
       cols.map(([ci, c]) => `<td${span(ci)}><input data-ci="${ci}" data-f="apn" placeholder="e.g. 071-220-016" value="${esc(c.apn || "")}"></td>`).join("") + `</tr>`;
-    h += `<tr class="facts"><td class="label">Load from comp database</td><td class="shade"></td>` + comps.map((c, i) => {
-      const sameType = compsDb.filter((x) => !grid.property_type || x.property_type === grid.property_type || !x.property_type);
-      const opts = sameType.map((x) => `<option value="${x.id}"${c.comp_ref && c.comp_ref.id === x.id ? " selected" : ""}>#${x.id} ${esc(x.address)} (${esc(x.comp_type || "")}, ${esc(x.date || "")})</option>`).join("");
-      const ref = c.comp_ref ? ` <a class="src" href="${esc(c.comp_ref.url)}" target="_blank" rel="noopener">${esc(c.comp_ref.status || "source")}${c.comp_ref.verified ? " ✓" : ""}</a>` : "";
-      return `<td colspan="2" class="fact"><select data-ci="${i}" data-f="comp_ref"><option value="">${sameType.length ? "— choose —" : "no comps yet"}</option>${opts}</select>${ref}</td>`;
+    const ptype = grid.property_type;
+    const sameType = compsDb.filter((x) => !ptype || x.property_type === ptype || !x.property_type);
+    const saleOpts = salesDb.filter((r) => r.arms_length && (!ptype || r.property_type === ptype)).slice(0, 300);
+    const cmbsOpts = cmbsDb.filter((r) => !ptype || !CMBS_TYPE[ptype] || CMBS_TYPE[ptype].test(r.property_type || ""));
+    h += `<tr class="facts"><td class="label">Load a comp (rent) or a record (facts only)</td><td class="shade"></td>` + comps.map((c, i) => {
+      const cur = c.comp_ref ? "comp:" + c.comp_ref.id : c.record_ref ? c.record_ref.kind + ":" + c.record_ref.id : "";
+      const o = (v, label) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+      const groups = [
+        sameType.length ? `<optgroup label="Submitted comps (with rent)">${sameType.map((x) => o("comp:" + x.id, `#${x.id} ${x.address} (${x.comp_type || ""}, ${x.date || ""})`)).join("")}</optgroup>` : "",
+        cmbsOpts.length ? `<optgroup label="CMBS loan records (no rent)">${cmbsOpts.map((r) => o("cmbs:" + r.id, `${r.property_name}, ${r.city || ""} (filed ${r.filed || "?"})`)).join("")}</optgroup>` : "",
+        saleOpts.length ? `<optgroup label="County recorded sales (no rent)">${saleOpts.map((r) => o("sale:" + r.id, `${r.address}, ${r.city_line.split(",")[0]} · ${r.sale_date} · $${n0(r.est_sale_price)}`)).join("")}</optgroup>` : "",
+      ].join("");
+      // Keep the loaded item visible even when it isn't in the filtered lists (e.g. a hotel record in an office grid).
+      const loaded = cur && !groups.includes(`value="${esc(cur)}"`) ? o(cur, `Loaded: ${c.name || cur}`) : "";
+      const ref = c.comp_ref ? ` <a class="src" href="${esc(c.comp_ref.url)}" target="_blank" rel="noopener">${esc(c.comp_ref.status || "source")}${c.comp_ref.verified ? " ✓" : ""}</a>`
+        : c.record_ref ? ` <a class="src" href="${esc(c.record_ref.url)}" target="_blank" rel="noopener">record</a>` : "";
+      return `<td colspan="2" class="fact"><select data-ci="${i}" data-f="comp_ref"><option value="">${groups || loaded ? "— choose —" : "nothing to load yet"}</option>${loaded}${groups}</select>${ref}</td>`;
     }).join("") + `</tr>`;
     (cfg.fact_rows || []).forEach((fr) => {
       h += `<tr class="facts"><td class="label indent" title="Source: ${esc(fr.source)}">${esc(fr.label)}</td>` +
@@ -209,7 +250,10 @@
       const f = c.facts || {};
       const S = f.sources || {};
       const set = (key, html) => { const el = $(`fact-${ci}-${key}`); if (el) el.innerHTML = html; };
-      if (!c.apn) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); return; }
+      const recs = recordsFor(c);
+      const recHtml = recs.map((r) => `<div>${esc(r.text)}${link(r.url)} <span class="muted">${esc(r.note)}</span></div>`).join("");
+      if (!c.apn) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); set("records", recHtml); return; }
+      set("records", recHtml || `<span class="muted">none found</span>`);
       if (f.not_found) {
         set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
         ["lot_sf", "acreage", "land_use", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
@@ -275,7 +319,24 @@
     if (el.dataset.f === "name") t.name = raw;
     else if (el.dataset.f === "rated_by" || el.dataset.f === "rated_on") { if (raw === "") delete t[el.dataset.f]; else t[el.dataset.f] = raw; }
     else if (el.dataset.f === "comp_ref") {
-      const x = compsDb.find((c) => String(c.id) === raw);
+      const [kind, id] = raw.includes(":") ? [raw.slice(0, raw.indexOf(":")), raw.slice(raw.indexOf(":") + 1)] : ["comp", raw];
+      if (kind === "sale" || kind === "cmbs") {
+        const r = (kind === "sale" ? salesDb : cmbsDb).find((x) => x.id === id);
+        if (!r) { delete t.record_ref; saveDraft(); render(); return; }
+        delete t.comp_ref;
+        t.name = kind === "sale" ? r.address : r.property_name || r.address || t.name;
+        t.record_ref = { kind, id, url: kind === "sale" ? r.assessor_url : r.source_url, prefilled: [] };
+        const yb = parseInt(r.year_built, 10);
+        if (yb > 1700 && E.rowsFor(grid).some((row) => row.key === "age")) {
+          t.features = t.features || {};
+          t.features.age = { ...(t.features.age || {}), value: new Date().getFullYear() - yb };
+          t.record_ref.prefilled.push("age");
+        }
+        if (r.apn) { t.apn = r.apn; linkParcel(t).then(() => { updateDistances(); saveDraft(); render(); }); return; }
+        delete t.apn; delete t.facts; saveDraft(); render(); return;
+      }
+      delete t.record_ref;
+      const x = compsDb.find((c) => String(c.id) === id);
       if (!x) { delete t.comp_ref; saveDraft(); render(); return; }
       const r = x.rent || {};
       t.name = x.address || t.name;
@@ -332,6 +393,8 @@
     [["Base rental rate", "base"], ["- Concessions", "concessions"], ["+ Exp. pass-throughs", "pass_throughs"],
      ["+ Tenant-paid improv.", "tenant_improvements"], ["= Effective rent", "used"]].forEach(([label, k]) =>
       out.push([label, "", ...res.comps.flatMap((c) => [c.effective[k] ?? "", ""])]));
+    out.push(["Recorded sale / CMBS loan", recordsFor(grid.subject).map((r) => r.text).join("; "),
+      ...grid.comps.flatMap((c) => [recordsFor(c).map((r) => r.text).join("; "), ""])]);
     out.push(["Categories", "Description", ...names.flatMap(() => ["Description", "+/- Adj"])]);
     let group = null;
     rows.forEach((row) => {
@@ -362,7 +425,7 @@
   (async () => {
     try {
       cfg = await loadJson("grids/catalogs.json");
-      await compsLoad;
+      await Promise.all([compsLoad, recordsLoad]);
       E.configure(cfg);
       const params = new URLSearchParams(location.search);
       const q = params.get("g");

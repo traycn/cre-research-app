@@ -308,7 +308,11 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         sales_data = sbc_sales.collect(session)
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"County recorded sales unavailable: {exc}")
+    sale_ids: dict[str, int] = {}
     for r in (sales_data or {}).get("records", []):
+        base = f"sale-{r['apn']}-{r['sale_date']}"
+        sale_ids[base] = sale_ids.get(base, 0) + 1
+        r["id"] = base if sale_ids[base] == 1 else f"{base}-{sale_ids[base]}"  # same parcel, same day
         p = by_apn.get(r["apn"])
         r["parcel"] = None if not p else {k: p.get(k) for k in ("s", "c", "ac", "sf", "lu", "x", "y", "t10", "t20")}
         if p and p.get("sf") and r.get("est_sale_price"):
@@ -336,7 +340,12 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     for p in parcels:
         if p.get("s"):
             by_situs.setdefault(p["s"].upper(), []).append(p["a"])
+    if cmbs_data:
+        before = len(cmbs_data["records"])
+        cmbs_data["records"] = cmbs.dedupe(cmbs_data["records"])
+        cmbs_data["duplicates_merged"] = before - len(cmbs_data["records"])
     for r in (cmbs_data or {}).get("records", []):
+        r["id"] = cmbs.record_id(r)
         key = cmbs.address_key(r.get("address"))
         apns = by_situs.get(key or "", [])
         r["address_key"] = key
@@ -370,6 +379,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         "cmbs": None if cmbs_data is None else {
             "records": len(cmbs_data["records"]), "filings_searched": cmbs_data["filings_searched"],
             "matched_to_parcel": sum(1 for r in cmbs_data["records"] if r.get("apn")),
+            "duplicates_merged": cmbs_data.get("duplicates_merged", 0),
             "queries": cmbs_data["queries"], "retrieved_at": cmbs_data["retrieved_at"],
             "source": "SEC EDGAR full-text search, CMBS Annex A-1 (FWP/424B2/424B5/424H)",
             "note": "UW NOI / appraised value is lender underwriting at securitization, not a sale cap rate."},

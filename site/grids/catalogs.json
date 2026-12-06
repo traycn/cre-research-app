@@ -501,6 +501,11 @@
       "source": "Census ACS 5-year, 2020 tract"
     },
     {
+      "key": "records",
+      "label": "Recorded sale / CMBS loan",
+      "source": "County Assessor Recent Sales search (transfer-tax price); SEC EDGAR CMBS Annex A-1"
+    },
+    {
       "key": "distance_mi",
       "label": "Distance to subject (mi)",
       "source": "Computed from parcel centroids"

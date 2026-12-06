@@ -53,3 +53,24 @@ def test_address_key(addr, key):
 @pytest.mark.parametrize("v,n", [("$5,900,000", 5900000), ("88.1%", 88.1), ("NAP", None), ("NAV", None), ("", None)])
 def test_numbers(v, n):
     assert cmbs.to_number(v) == n
+
+
+def test_dedupe_merges_pari_passu_repeats_only():
+    base = {"property_name": "Santa Maria - Skyway Dr", "address": "1650 East Skyway Drive", "city": "Santa Maria",
+            "uw_noi": 780912, "appraised_value": 14160000}
+    a = {**base, "deal": "BMARK 2021-B25", "filed": "2021-03-10", "source_url": "u1", "missing": ["units"]}
+    b = {**base, "deal": "BMARK 2021-B26", "filed": "2021-05-20", "source_url": "u2", "missing": []}
+    refi = {**base, "uw_noi": 900000, "appraised_value": 17000000, "deal": "X 2025", "filed": "2025-01-01", "source_url": "u3", "missing": []}
+    other = {"property_name": "Carrillo Plaza", "address": "202-210 West Carrillo Street", "city": "Santa Barbara",
+             "uw_noi": 599459, "appraised_value": 11000000, "deal": "BBCMS", "filed": "2025-02-18", "source_url": "u4", "missing": []}
+    out = cmbs.dedupe([a, b, refi, other])
+    assert len(out) == 3
+    sky = next(r for r in out if r["uw_noi"] == 780912)
+    assert sky["source_url"] == "u2" and sky["also_in"] == [{"deal": "BMARK 2021-B25", "filed": "2021-03-10", "source_url": "u1"}]
+    assert next(r for r in out if r["uw_noi"] == 900000)["also_in"] == []
+
+
+def test_record_id_is_stable():
+    r = {"source_url": "https://www.sec.gov/x.htm", "property_name": "Carrillo Plaza"}
+    assert cmbs.record_id(r) == cmbs.record_id(dict(r)) and cmbs.record_id(r).startswith("cmbs-")
+    assert cmbs.record_id(r) != cmbs.record_id({**r, "property_name": "El Paseo"})
