@@ -117,12 +117,34 @@
       },
     };
   }
-  async function linkParcel(col) {
+  // Facts for a record outside the South Coast parcel layer, from its Census-geocoded point (D-24).
+  function geoFacts(rec) {
+    const g = rec.geo;
+    const p = { t10: g.t10, t20: g.t20 };
+    return {
+      geocoded: true,
+      address: `${g.matched_address} (geocoded)`, lot_sf: null, acreage: rec.acreage ?? null, land_use: null, x: g.x, y: g.y,
+      ...ozFacts(p), ...acsFacts(p),
+      retrieved_at: parcelMeta ? parcelMeta.generated_at : null,
+      sources: { assessor: rec.assessor_url || null, geocoder: g.check_url },
+    };
+  }
+  function geoRecordFor(apn) {
+    return salesDb.find((r) => r.apn === apn && r.geo && r.geo.x != null) || cmbsDb.find((r) => r.apn === apn && r.geo && r.geo.x != null) || null;
+  }
+  async function linkParcel(col, rec) {
     await loadParcels();
     const apn = normApn(col.apn);
-    if (!apn) { delete col.facts; return; }
-    col.apn = apn;
-    col.facts = factsFor(apn);
+    if (!apn && !(rec && rec.geo && rec.geo.x != null)) { delete col.facts; return; }
+    if (apn) col.apn = apn;
+    col.facts = apn ? factsFor(apn) : { not_found: true, sources: {} };
+    if (col.facts.not_found) {
+      const g = rec && rec.geo && rec.geo.x != null ? rec : apn ? geoRecordFor(apn) : null;
+      if (g) col.facts = geoFacts(g);
+    }
+    await floodFor(col);
+  }
+  async function floodFor(col) {
     if (!col.facts.not_found && col.facts.x != null) {
       const url = `${FEMA_LAYER}?${qs({ geometry: JSON.stringify({ x: col.facts.x, y: col.facts.y, spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryPoint", spatialRel: "esriSpatialRelIntersects", outFields: "FLD_ZONE,ZONE_SUBTY,SFHA_TF", returnGeometry: "false", f: "json" })}`;
       col.facts.sources.flood = url;
@@ -268,6 +290,7 @@
       set("lot_sf", f.lot_sf != null ? `${Number(f.lot_sf).toLocaleString("en-US")}${link(S.gis)}` : "");
       set("acreage", f.acreage ? `${f.acreage}${link(S.gis)}` : `<span class="muted">not recorded</span>`);
       set("zoning", f.zoning ? esc(f.zoning) : `<span class="muted">outside City zoning data</span>`);
+      if (f.geocoded) set("lot_sf", `<span class="muted">no parcel outline in the county GIS layer</span>`);
       set("land_use", f.land_use ? `${esc(f.land_use)}${link(S.land_use)}` : `<span class="muted">none on record</span>`);
       set("flood_zone", f.flood_zone ? `${esc(f.flood_zone)}${link(S.flood)}` : f.flood_failed ? `<span class="muted">lookup failed</span>${link(S.flood, "try source")}` : `<span class="muted">${f.x != null ? "checking…" : ""}</span>`);
       set("oz_2018", f.oz_2018 ? `${esc(f.oz_2018)}${link(f.oz_2018_source, "IRS notice")}` : "");
@@ -338,7 +361,10 @@
           t.features.age = { ...(t.features.age || {}), value: new Date().getFullYear() - yb };
           t.record_ref.prefilled.push("age");
         }
-        if (r.apn) { t.apn = r.apn; linkParcel(t).then(() => { updateDistances(); saveDraft(); render(); }); return; }
+        if (r.apn || (r.geo && r.geo.x != null)) {
+          if (r.apn) t.apn = r.apn; else delete t.apn;
+          linkParcel(t, r).then(() => { updateDistances(); saveDraft(); render(); }); return;
+        }
         delete t.apn; delete t.facts; saveDraft(); render(); return;
       }
       delete t.record_ref;

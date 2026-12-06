@@ -45,7 +45,7 @@
       `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>UW revenue /SF/yr</th><th>UW NOI /SF</th><th>Value /SF</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
     const rows = list.map((r) => `<tr>
       <td class="label date">${esc(r.filed || "")}</td>
-      <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
+      <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? "" : placeFacts(null, r.geo)}${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
       <td class="label">${esc(r.property_type || "")}${r.property_subtype ? `<br><span class="muted">${esc(r.property_subtype)}</span>` : ""}</td>
       <td class="label">${esc(r.year_built || "")}${r.year_renovated && !/NAP|N\/A/i.test(r.year_renovated) ? " / " + esc(r.year_renovated) : ""}</td>
       <td class="num">${n0(r.units)} ${esc(r.unit_of_measure || "")}</td>
@@ -95,6 +95,14 @@
     $("psf").innerHTML = head + body;
   }
 
+  // Tract and Opportunity Zone status from the parcel (South Coast) or the Census-geocoded point.
+  function placeFacts(parcel, geo) {
+    const t20 = (parcel && parcel.t20) || (geo && geo.t20);
+    if (!t20) return geo && geo.match && geo.x == null ? `<br><span class="muted small">not geocoded</span>` : "";
+    const oz = meta && meta.oz && meta.oz["2027"] && meta.oz["2027"].tracts.includes(t20);
+    return `<br><span class="muted small">tract ${esc(t20)}${!parcel && geo ? " (geocoded)" : ""}</span>${oz ? ` <span class="small"><strong>OZ 2027</strong></span>` : ""}`;
+  }
+
   function renderSales() {
     const t = $("f-type").value, k = $("f-comp").value, arms = $("f-arms").checked;
     const list = (k === "lease" ? [] : sales).filter((r) => (!t || r.property_type === t) && (!arms || r.arms_length));
@@ -108,7 +116,7 @@
       <td class="label">${esc(r.address)}<br><span class="muted">${esc(r.city_line || "")}</span><br>` +
         (r.parcel ? `<a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : `<span class="src">${esc(r.apn)}</span>`) +
         ` · <a class="src" href="${esc(r.assessor_url)}" target="_blank" rel="noopener">assessor</a></td>
-      <td class="label">${esc(r.property_use)}</td><td class="label">${esc(r.location || "")}</td>
+      <td class="label">${esc(r.property_use)}</td><td class="label">${esc(r.location || "")}${placeFacts(r.parcel, r.geo)}</td>
       <td class="num">${r.est_sale_price != null ? "$" + n0(r.est_sale_price) : ""}</td>
       <td class="num">${n0(landSf)}${landSf ? `<br><span class="muted">${poly ? "GIS polygon" : "acreage"}</span>` : ""}</td>
       <td class="num">${m2(perLand)}</td><td class="num">${n0(r.building_sf)}</td><td class="num">${m2(r.price_per_building_sf)}</td>

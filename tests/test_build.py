@@ -5,7 +5,7 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, city_zoning, cmbs, qoz, sbc_sales, zillow
+from pipeline.sources import acs, census_tracts, city_zoning, cmbs, geocode, qoz, sbc_sales, zillow
 from tests.test_zillow import ZSession
 from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
@@ -52,6 +52,7 @@ class FakeSession:
         self.cmbs_on = False
         self.sales_fail = False
         self.zillow_fail = False
+        self.geocode_miss_all = False
         self.zoning_fail = set()   # layer URLs that error
         self.zoning = [
             {"attributes": {"APN": "039-231-036", "zone": "C-G", "luDesignations": "Commercial-High Density Residential", "czJurisdiction": "-"}},
@@ -62,8 +63,18 @@ class FakeSession:
         self.headers = {}
         self.calls = []
 
-    def post(self, url, data=None, timeout=None, **kw):
+    def post(self, url, data=None, timeout=None, files=None, **kw):
         self.calls.append((url, {"post": True}))
+        if url == geocode.BATCH_URL:
+            # Every address lands inside the fake tract square, except the hand-checked reference addresses.
+            import csv as _csv, io as _io
+            refs = {r["address"] for r in json.loads(b.GEOCODE_REFERENCE.read_text())["records"]}
+            out = []
+            for row in _csv.reader(_io.StringIO(files["addressFile"][1])):
+                k = geocode.key(*row[1:5])
+                out.append(f'"{row[0]}","{k}","No_Match"' if k in refs or self.geocode_miss_all else
+                           f'"{row[0]}","{k}","Match","Exact","{k}","-119.8,34.45","1","L"')
+            r = FakeResp(None, url); r.text = "\n".join(out); return r
         r = FakeResp(None, url); r.text = sales_last_page(); return r
 
     def head(self, url, **kw):
@@ -131,6 +142,7 @@ def parcel_feature(apn, situs="1 MAIN ST", sf=1000.0, acreage=0.02, x=-119.8, y=
 def sales_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(sbc_sales, "CACHE", tmp_path_factory.mktemp("sales-cache"))
     monkeypatch.setattr(zillow, "CACHE", tmp_path_factory.mktemp("zillow-cache"))
+    monkeypatch.setattr(geocode, "CACHE", tmp_path_factory.mktemp("geocode") / "geocode.json")
     monkeypatch.setenv("SALES_YEARS", "1")
 
 
@@ -475,3 +487,44 @@ def test_zoning_out_fields_never_include_owner_fields():
     assert set(m) == {"apn", "zone", "ludesignations", "czjurisdiction"}
     with pytest.raises(RuntimeError):
         city_zoning.out_fields(["OBJECTID", "owner"])
+
+
+def test_build_geocodes_sales_outside_parcel_layer(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    result = b.build(tmp_path, session=s)
+    recs = json.loads((tmp_path / "sales.json").read_text())
+    lompoc = [r for r in recs if r.get("geo") and r["geo"].get("x") is not None]
+    assert lompoc, "non-reference addresses should geocode"
+    g = lompoc[0]["geo"]
+    assert (g["x"], g["y"], g["t20"], g["t10"]) == (-119.8, 34.45, "003001", "003001")
+    assert g["oz_2027"] in (True, False) and g["check_url"].startswith(geocode.ONELINE_URL)
+    ash = next(r for r in recs if r["apn"] == "003-463-007")   # a reference address: fake geocoder misses it
+    assert ash["geo"]["match"] == "No_Match"
+    m = result["meta"]["geocode"]
+    assert m["requested"] >= m["matched"] > 0 and any("160 ASH AVE" in u for u in m["unmatched"])
+    # Second build: everything comes from the cache, no new request.
+    s.calls.clear()
+    b.build(tmp_path, session=s)
+    assert not any(u == geocode.BATCH_URL for u, _ in s.calls)
+
+
+def test_geocode_reference_gate():
+    ok = [{"key": "224 F ST, LOMPOC, CA 93436", "x": -120.455, "y": 34.641, "t10": "002703", "t20": "002703"}]
+    bad = [{**ok[0], "t20": "002704"}]
+    parcels = [{"a": "071-220-016", "s": "5320 OVERPASS RD", "sf": 45207}]
+    assert b.quality_report(parcels, geocoded=ok)["fields"]["geocode_reference"] == {"compared": 1, "matched": 1, "mismatches": [], "match_rate": 1.0}
+    assert any("geocode_reference" in r for r in b.gate_failures(b.quality_report(parcels, geocoded=bad)))
+
+
+def test_build_survives_geocoder_outage(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    orig = s.post
+    def post(url, **kw):
+        if url == geocode.BATCH_URL:
+            return FakeResp(None, url, status=503)
+        return orig(url, **kw)
+    s.post = post
+    result = b.build(tmp_path, session=s)
+    assert any("Census Geocoder unavailable" in w for w in result["meta"]["warnings"])
