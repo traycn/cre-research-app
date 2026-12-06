@@ -15,7 +15,8 @@ dist/
 .env.*
 *.key
 
-# Pipeline outputs (published via Actions/Releases, not committed)
+# Pipeline outputs (built in the Deploy site workflow, not committed)
+site/data/
 data/raw/
 data/build/
 *.parquet

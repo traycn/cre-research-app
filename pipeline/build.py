@@ -1,0 +1,263 @@
+"""Nightly data build: writes the static data files the site reads.
+
+Outputs (in --out, default site/data):
+  parcels.json  compact parcel list (South Coast, from the county GIS layer)
+  meta.json     build time, sources (URL, retrieved_at, row counts), field key, warnings
+  quality.json  per-field match rates of the build against tests/golden_parcels.csv
+
+Run:  python -m pipeline.build --out site/data
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import pathlib
+import re
+import sys
+import time
+
+import requests
+
+PARCEL_LAYER = (
+    "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
+    "ParcelBaseMap/FeatureServer/0/query"
+)
+LANDUSE_LAYER = (
+    "https://gisportal.santabarbaraca.gov/hosting/rest/services/"
+    "Assessors_Parcels_County_Public/MapServer/0/query"
+)
+PAGE_SIZE = 2000
+TIMEOUT = 60
+RETRIES = 3
+USER_AGENT = "cre-research-app data build (GitHub Actions; github.com/traycn/cre-research-app)"
+GOLDEN = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden_parcels.csv"
+
+# Short keys keep parcels.json small; meta.json documents them.
+FIELD_KEY = {
+    "a": "APN (county assessor, NNN-NNN-NNN)",
+    "s": "Situs street address",
+    "c": "Situs city, state, ZIP",
+    "ac": "Assessor acreage (recorded; 0 on many condo units)",
+    "sf": "Parcel polygon area, sq ft (county GIS)",
+    "lu": "County assessed land use",
+    "x": "Centroid longitude (WGS84)",
+    "y": "Centroid latitude (WGS84)",
+}
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def fetch_all(url: str, params: dict, session: requests.Session, limit: int | None = None) -> list[dict]:
+    """Page through an ArcGIS query endpoint with resultOffset. Returns raw features."""
+    features: list[dict] = []
+    offset = 0
+    while True:
+        page_size = PAGE_SIZE if limit is None else min(PAGE_SIZE, limit - len(features))
+        if page_size <= 0:
+            break
+        q = {**params, "resultOffset": offset, "resultRecordCount": page_size, "f": "json"}
+        payload = None
+        for attempt in range(1, RETRIES + 1):
+            try:
+                resp = session.get(url, params=q, timeout=TIMEOUT)
+                resp.raise_for_status()
+                payload = resp.json()
+                if "error" in payload:
+                    raise RuntimeError(payload["error"])
+                break
+            except Exception as exc:  # noqa: BLE001 - retry any transient failure
+                if attempt == RETRIES:
+                    raise RuntimeError(f"{url} offset {offset}: {exc}") from exc
+                time.sleep(2 * attempt)
+        page = payload.get("features", [])
+        features.extend(page)
+        offset += len(page)
+        if not page or not payload.get("exceededTransferLimit") and len(page) < page_size:
+            break
+        time.sleep(0.2)
+    return features
+
+
+def fetch_parcels(session: requests.Session, limit: int | None = None) -> list[dict]:
+    params = {
+        "where": "1=1",
+        "outFields": "APN,Situs1,Situs2,Acreage,Shape__Area",
+        "returnGeometry": "false",
+        "returnCentroid": "true",
+        "outSR": "4326",
+        "orderByFields": "OBJECTID",
+    }
+    out = []
+    for f in fetch_all(PARCEL_LAYER, params, session, limit):
+        a = f.get("attributes", {})
+        c = f.get("centroid") or {}
+        if not a.get("APN"):
+            continue
+        out.append({
+            "a": a["APN"].strip(),
+            "s": (a.get("Situs1") or "").strip(),
+            "c": (a.get("Situs2") or "").strip(),
+            "ac": a.get("Acreage"),
+            "sf": round(a["Shape__Area"]) if a.get("Shape__Area") else None,
+            "x": round(c["x"], 6) if c.get("x") is not None else None,
+            "y": round(c["y"], 6) if c.get("y") is not None else None,
+        })
+    return out
+
+
+def fetch_landuse(session: requests.Session, limit: int | None = None) -> dict[str, str]:
+    params = {"where": "1=1", "outFields": "apn,landUse", "returnGeometry": "false", "orderByFields": "OBJECTID"}
+    lu = {}
+    for f in fetch_all(LANDUSE_LAYER, params, session, limit):
+        a = f.get("attributes", {})
+        if a.get("apn") and a.get("landUse"):
+            lu[a["apn"].strip()] = a["landUse"].strip()
+    return lu
+
+
+def _norm(text: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tolerance: float = 0.02) -> dict:
+    """Score the build against hand-verified golden parcels, field by field."""
+    by_apn = {p["a"]: p for p in parcels}
+    with golden_path.open(newline="", encoding="utf-8") as f:
+        golden = [r for r in csv.DictReader(f) if r["gis_coverage"] == "south_coast"]
+
+    fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
+              ("present_in_build", "situs1", "polygon_sqft", "land_use")}
+
+    def score(field, apn, ok, got=None, expected=None):
+        fields[field]["compared"] += 1
+        if ok:
+            fields[field]["matched"] += 1
+        else:
+            fields[field]["mismatches"].append({"apn": apn, "got": got, "expected": expected})
+
+    for row in golden:
+        p = by_apn.get(row["apn"])
+        score("present_in_build", row["apn"], p is not None)
+        if p is None or not row["verified_on"]:
+            continue
+        if row["expected_situs1"]:
+            score("situs1", row["apn"], p["s"] == row["expected_situs1"], p["s"], row["expected_situs1"])
+        if row["expected_polygon_sqft"]:
+            exp = int(row["expected_polygon_sqft"])
+            ok = p["sf"] is not None and abs(p["sf"] - exp) / exp <= tolerance
+            score("polygon_sqft", row["apn"], ok, p["sf"], exp)
+        if row["expected_use_description"]:
+            score("land_use", row["apn"], _norm(p.get("lu")) == _norm(row["expected_use_description"]),
+                  p.get("lu"), row["expected_use_description"])
+
+    for v in fields.values():
+        v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
+
+    with_acreage = [p for p in parcels if p.get("ac") and p.get("sf")]
+    big_gap = [p for p in with_acreage if abs(p["ac"] * 43560 - p["sf"]) / p["sf"] > 0.10]
+    return {
+        "generated_at": now_iso(),
+        "golden_file": "tests/golden_parcels.csv",
+        "tolerance_polygon_sqft": tolerance,
+        "fields": fields,
+        "consistency": {
+            "parcels": len(parcels),
+            "acreage_zero_or_missing": sum(1 for p in parcels if not p.get("ac")),
+            "acreage_vs_polygon_gap_over_10pct": len(big_gap),
+            "acreage_vs_polygon_compared": len(with_acreage),
+            "missing_centroid": sum(1 for p in parcels if p.get("x") is None),
+            "missing_land_use": sum(1 for p in parcels if not p.get("lu")),
+        },
+    }
+
+
+def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit: int | None = None) -> dict:
+    session = session or requests.Session()
+    session.headers.setdefault("User-Agent", USER_AGENT)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    warnings: list[str] = []
+
+    t_parcels = now_iso()
+    parcels = fetch_parcels(session, limit)
+    if not parcels:
+        raise RuntimeError("County parcel layer returned no parcels; refusing to publish an empty build")
+
+    t_lu = now_iso()
+    try:
+        landuse = fetch_landuse(session, limit)
+    except Exception as exc:  # noqa: BLE001 - land use is optional; keep building
+        landuse = {}
+        warnings.append(f"Land use layer unavailable: {exc}")
+    for p in parcels:
+        if p["a"] in landuse:
+            p["lu"] = landuse[p["a"]]
+
+    parcels.sort(key=lambda p: p["a"])
+    (out_dir / "parcels.json").write_text(json.dumps(parcels, separators=(",", ":")), encoding="utf-8")
+
+    meta = {
+        "generated_at": now_iso(),
+        "county": "Santa Barbara County, CA (FIPS 06083)",
+        "coverage": "South Coast (Gaviota to Montecito). North county and Carpinteria are not in the county GIS parcel layer yet.",
+        "parcel_count": len(parcels),
+        "field_key": FIELD_KEY,
+        "sources": [
+            {"name": "Santa Barbara County Assessor GIS parcel layer", "url": PARCEL_LAYER,
+             "retrieved_at": t_parcels, "rows": len(parcels),
+             "fields": ["a", "s", "c", "ac", "sf", "x", "y"]},
+            {"name": "Santa Barbara County assessor parcels (public layer, land use)", "url": LANDUSE_LAYER,
+             "retrieved_at": t_lu, "rows": len(landuse), "fields": ["lu"]},
+        ],
+        "live_in_browser": {
+            "parcel_outline": "County GIS parcel layer, queried when a parcel is opened",
+            "flood_zone": "FEMA National Flood Hazard Layer, queried at the parcel centroid when a parcel is opened",
+            "assessor_record": "Link to sbcassessor.com detail page (that site does not allow browser data requests)",
+        },
+        "warnings": warnings,
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    quality = quality_report(parcels)
+    (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
+    return {"meta": meta, "quality": quality}
+
+
+# Fields that must match every hand-verified golden parcel before a build may publish.
+# land_use is reported but not gated: its layer is optional and can be down.
+GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft")
+
+
+def gate_failures(quality: dict) -> list[str]:
+    """Return human-readable reasons the build must not publish (empty = OK)."""
+    reasons = []
+    for name in GATED_FIELDS:
+        f = quality["fields"][name]
+        if f["compared"] and f["matched"] < f["compared"]:
+            reasons.append(f"{name}: {f['matched']}/{f['compared']} matched; mismatches: {f['mismatches']}")
+    return reasons
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--out", default="site/data", type=pathlib.Path)
+    ap.add_argument("--limit", type=int, default=None, help="max rows per source (testing only; skips the quality gate)")
+    args = ap.parse_args(argv)
+    result = build(args.out, limit=args.limit)
+    m, q = result["meta"], result["quality"]
+    print(f"parcels: {m['parcel_count']}  warnings: {len(m['warnings'])}")
+    for name, f in q["fields"].items():
+        print(f"  {name}: {f['matched']}/{f['compared']}")
+    for w in m["warnings"]:
+        print(f"::warning::{w}")
+    failures = [] if args.limit else gate_failures(q)
+    for r in failures:
+        print(f"::error::Quality gate: {r}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

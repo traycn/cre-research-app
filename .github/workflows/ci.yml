@@ -21,3 +21,5 @@ jobs:
       - run: pip install -r pipeline/requirements.txt
       - name: Offline tests
         run: pytest -v
+      - name: Check site JavaScript
+        run: node --check site/app.js
