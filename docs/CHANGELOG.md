@@ -4,6 +4,16 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-06: Plan A–F merged; first visual check caught a mislabeled panel row
+
+**What changed**
+- PR #14 (A) merged as 9eec964; deploy 47630809980 passed (10-year sales cached on main).
+- PR #15 (B–F) merged as 8f9b86f. Verify passed: 0 warnings; geocode_reference 3/3, cmbs_monthly_reference 1/1, all other references matched; 94 live checks passed; land use 14/17 (reported; wording differs between the GIS layer and the assessor page). Before merging, the first real build showed **data.gov retired its CKAN API** (404), so GSA leases now find the newest file from the dataset page's links (fix in the same PR; leases_gsa.json then built).
+- Deploy 47693090577: build, deploy and live-check passed; the new **visual-check failed** on one data-quality row, the reported-only land-use check (82%), drawn in the same red as a failing gated check.
+- Fix (this PR): `quality.json` lists the gated checks; the panel shows reported-only rows in amber with "(reported, doesn't block publishing)"; the visual check fails only on gated rows.
+
+---
+
 ## 2026-12-06: Visual check after deploy; 22 more hand-verified golden parcels (PR F)
 
 **What changed**
