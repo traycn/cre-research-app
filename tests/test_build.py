@@ -5,9 +5,10 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, qoz
+from pipeline.sources import acs, census_tracts, cmbs, qoz
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
+CMBS_HTML = (pathlib.Path(__file__).parent / "fixtures" / "cmbs_annex_sample.html").read_text()
 
 
 def make_xlsx(tracts, as_numbers=False):
@@ -46,6 +47,7 @@ class FakeSession:
     def __init__(self, parcels, landuse, landuse_fails=False):
         self.parcels, self.landuse, self.landuse_fails = parcels, landuse, landuse_fails
         self.issues = []
+        self.cmbs_on = False
         self.headers = {}
         self.calls = []
 
@@ -56,6 +58,13 @@ class FakeSession:
         for key, spec in qoz.LISTS.items():
             if url == spec["url"]:
                 return FakeResp(url=url, content=make_xlsx(REF[key]["tracts"], as_numbers=(key == "2018")))
+        if url == cmbs.FTS:
+            hits = [{"_id": "0001539497-23-001120:n3646_x5-annexa1.htm",
+                     "_source": {"ciks": ["0001979859"], "form": "FWP", "file_date": "2023-06-20",
+                                 "display_names": ["Benchmark 2023-B39 Mortgage Trust  (CIK 0001979859)"]}}] if self.cmbs_on else []
+            return FakeResp({"hits": {"total": {"value": len(hits)}, "hits": hits}}, url)
+        if url.startswith("https://www.sec.gov/Archives/"):
+            r = FakeResp(None, url); r.text = CMBS_HTML; return r
         if url.startswith("https://api.github.com/repos/"):
             return FakeResp(self.issues, url)
         if url.startswith("https://api.census.gov/data/2025"):
@@ -237,7 +246,7 @@ class LiveSession:
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
         self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
-                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]"}
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -282,3 +291,31 @@ def test_build_joins_comps_to_parcels(tmp_path, small_page, monkeypatch):
     comps_json = json.loads((tmp_path / "comps.json").read_text())
     assert len(comps_json) == 1 and comps_json[0]["parcel"]["sf"] == 213880 and comps_json[0]["parcel"]["t20"] == "003001"
     assert result["meta"]["comps"]["excluded"] == [{"number": 2, "reason": "labeled rejected"}]
+
+
+
+def test_build_collects_cmbs_and_matches_parcel(tmp_path, small_page, monkeypatch):
+    monkeypatch.delenv("CENSUS_API_KEY", raising=False)
+    monkeypatch.setenv("SEC_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(cmbs, "CACHE", tmp_path / "cache")
+    s = FakeSession([parcel_feature("071-220-016", "5320 OVERPASS RD", 45207, 1.14),
+                     parcel_feature("079-210-009", "401 STORKE RD", 80000, 1.8)], [])
+    s.cmbs_on = True
+    result = b.build(tmp_path, session=s)
+    recs = json.loads((tmp_path / "cmbs.json").read_text())
+    court = next(r for r in recs if r["property_name"] == "Courtyard Marriott Goleta")
+    assert court["apn"] == "079-210-009" and court["uw_noi_to_appraised_value_pct"] == 9.49
+    assert result["meta"]["cmbs"]["records"] == 2 and result["meta"]["cmbs"]["matched_to_parcel"] == 1
+    assert result["quality"]["fields"]["cmbs_reference"]["matched"] == 1
+
+
+def test_gate_blocks_when_cmbs_parser_regresses():
+    import csv
+    rows = [r for r in csv.DictReader(b.GOLDEN.open()) if r["gis_coverage"] == "south_coast"]
+    parcels = [{"a": r["apn"], "s": r["expected_situs1"] or "X", "c": "", "ac": 1.0,
+                "sf": int(r["expected_polygon_sqft"]) if r["expected_polygon_sqft"] else 1000,
+                "t10": r["expected_tract_2010"][5:], "t20": r["expected_tract_2020"][5:], "x": -119.8, "y": 34.4} for r in rows]
+    bad = [{"source_url": "https://www.sec.gov/Archives/edgar/data/1979859/000153949723001120/n3646_x5-annexa1.htm",
+            "property_name": "Courtyard Marriott Goleta", "address": "401 Storke Road", "city": "Goleta",
+            "uw_noi": 4428796, "appraised_value": 52500000, "appraisal_date": "3/29/2023", "year_built": "2012", "units": 115}]
+    assert any("cmbs_reference" in r for r in b.gate_failures(b.quality_report(parcels, cmbs_records=bad)))

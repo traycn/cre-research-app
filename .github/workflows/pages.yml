@@ -33,10 +33,17 @@ jobs:
           cache: pip
           cache-dependency-path: pipeline/requirements.txt
       - run: pip install -r pipeline/requirements.txt
+      - name: Cache SEC filings (immutable)
+        uses: actions/cache@v6
+        with:
+          path: .cache/sec
+          key: sec-filings-${{ github.run_id }}
+          restore-keys: sec-filings-
       - name: Build parcel data from county sources
         env:
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python -m pipeline.build --out site/data
       - id: meta
         run: echo "generated_at=$(python -c "import json;print(json.load(open('site/data/meta.json'))['generated_at'])")" >> "$GITHUB_OUTPUT"
