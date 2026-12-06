@@ -103,7 +103,9 @@ class Resp:
             raise RuntimeError(self.status_code)
 
     def iter_lines(self, decode_unicode=False):
-        return iter(self.text.splitlines())
+        # Like requests on a response with no charset: bytes, and a BOM on the first line.
+        data = ("\ufeff" + self.text).encode("utf-8")
+        return iter(data.splitlines())
 
 
 class ZSession:

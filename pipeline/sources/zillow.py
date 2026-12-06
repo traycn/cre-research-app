@@ -125,7 +125,9 @@ def fetch_file(session, path: str, geo: str) -> dict:
             return {**blob, "cached": True}
     r = session.get(url, stream=True, timeout=TIMEOUT)
     r.raise_for_status()
-    rows = filter_lines(r.iter_lines(decode_unicode=True), geo)
+    # Zillow serves the CSVs without a charset, so requests yields bytes: decode explicitly.
+    lines = (x.decode("utf-8-sig") if isinstance(x, bytes) else x for x in r.iter_lines())
+    rows = filter_lines(lines, geo)
     if not rows:
         raise RuntimeError(f"No Santa Barbara County rows in {url}")
     blob = {"url": url, "last_modified": lm or r.headers.get("Last-Modified"),
