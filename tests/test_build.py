@@ -11,6 +11,7 @@ from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
 CMBS_HTML = (pathlib.Path(__file__).parent / "fixtures" / "cmbs_annex_sample.html").read_text()
+ABSEE_XML = (pathlib.Path(__file__).parent / "fixtures" / "absee_exh102_sample.xml").read_text()
 
 
 def make_xlsx(tracts, as_numbers=False):
@@ -111,6 +112,13 @@ class FakeSession:
                      "_source": {"ciks": ["0001979859"], "form": "FWP", "file_date": "2023-06-20",
                                  "display_names": ["Benchmark 2023-B39 Mortgage Trust  (CIK 0001979859)"]}}] if self.cmbs_on else []
             return FakeResp({"hits": {"total": {"value": len(hits)}, "hits": hits}}, url)
+        if url.startswith("https://data.sec.gov/submissions/CIK"):
+            return FakeResp({"filings": {"recent": {"accessionNumber": ["0001888524-26-021024", "0001888524-25-000001"],
+                                                    "filingDate": ["2026-11-25", "2025-11-25"], "form": ["ABS-EE", "ABS-EE"]}}}, url)
+        if url.endswith("/index.json"):
+            return FakeResp({"directory": {"item": [{"name": "abs.htm"}, {"name": "exh_102.xml"}]}}, url)
+        if url.endswith("exh_102.xml"):
+            r = FakeResp(None, url); r.text = ABSEE_XML; return r
         if url.startswith("https://www.sec.gov/Archives/"):
             r = FakeResp(None, url); r.text = CMBS_HTML; return r
         if url.startswith("https://api.github.com/repos/"):
@@ -529,3 +537,20 @@ def test_build_survives_geocoder_outage(tmp_path, small_page, monkeypatch):
     s.post = post
     result = b.build(tmp_path, session=s)
     assert any("Census Geocoder unavailable" in w for w in result["meta"]["warnings"])
+
+
+def test_build_attaches_cmbs_monthly_performance(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    monkeypatch.setattr(cmbs, "CACHE", tmp_path / "cache")
+    s = FakeSession([parcel_feature("073-060-031", "401 STORKE RD")], [])
+    s.cmbs_on = True
+    result = b.build(tmp_path, session=s)
+    recs = json.loads((tmp_path / "cmbs.json").read_text())
+    cy = next(r for r in recs if r["property_name"] == "Courtyard Marriott Goleta")
+    perf = cy["performance"]
+    assert len(perf) == 2 and perf[-1]["noi"] == 4713923.12 and perf[-1]["occupancy_pct"] == 86.2
+    assert perf[-1]["financials_months"] == 6 and perf[-1]["source_url"].endswith("exh_102.xml")
+    f = result["quality"]["fields"]["cmbs_monthly_reference"]
+    assert (f["compared"], f["matched"]) == (1, 1)
+    assert result["meta"]["cmbs"]["monthly"]["records_with_performance"] == 1
+    assert "reference" not in result["meta"]["cmbs"]["monthly"]

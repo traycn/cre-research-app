@@ -35,6 +35,22 @@
     $("status").textContent = `${list.length} of ${comps.length} comps shown` + (meta && meta.comps ? ` · ${meta.comps.verified} verified · ${meta.comps.excluded.length} excluded · data built ${new Date(meta.generated_at).toLocaleString()}` : "");
   }
 
+  // Latest monthly servicer figures (ABS-EE, D-26) and the NOI trend across yearly snapshots.
+  function perfCell(r) {
+    const p = r.performance || [];
+    if (!p.length) return `<span class="muted">${r.filed && r.filed >= "2016-11" ? "not found" : "pre-2016 deal"}</span>`;
+    const L = p[p.length - 1];
+    const period = L.financials_start && L.financials_end ? `${L.financials_start} to ${L.financials_end}${L.financials_months ? ` (${L.financials_months} mo)` : ""}` : "period not stated";
+    const seen = new Set();
+    const periods = p.filter((s) => s.noi != null && !seen.has(s.financials_end || s.filed) && seen.add(s.financials_end || s.filed));
+    const trend = periods.map((s) => `${(s.financials_end || s.filed || "").slice(0, 7)}: $${n0(s.noi)}${s.financials_months ? ` (${s.financials_months} mo)` : ""}`).join(" → ");
+    const status = L.payment_status_code == null ? "" : L.payment_status_code === "0" ? "current" : `payment status code ${esc(L.payment_status_code)}`;
+    return `NOI ${L.noi != null ? "$" + n0(L.noi) : "n/a"} · revenue ${L.revenue != null ? "$" + n0(L.revenue) : "n/a"}${L.occupancy_pct != null ? ` · occ. ${L.occupancy_pct}%` : ""}` +
+      `<br><span class="muted">${esc(period)}${L.balance != null ? ` · loan $${n0(L.balance)}${status ? ", " + status : ""}` : ""}</span>` +
+      (periods.length > 1 ? `<br><span class="muted" title="NOI by reporting period (not annualized)">${esc(trend)}</span>` : "") +
+      (L.source_url ? ` <a class="src" href="${esc(L.source_url)}" target="_blank" rel="noopener">ABS-EE</a>` : "");
+  }
+
   function renderCmbs() {
     const t = $("f-type").value;
     const typeMap = { office: /office/i, industrial: /industrial|flex|warehouse/i, retail: /retail/i, multifamily: /multifamily/i, land: /land/i };
@@ -42,7 +58,7 @@
       .sort((a, b) => String(b.filed || "").localeCompare(String(a.filed || "")));
     const pct = (v) => (v == null ? "" : v + "%");
     const head = `<tr><th>Filed</th><th>Property · address</th><th>Type</th><th>Built / renov.</th><th>Size</th><th>Occupancy</th>` +
-      `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>UW revenue /SF/yr</th><th>UW NOI /SF</th><th>Value /SF</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
+      `<th>Most recent NOI</th><th>UW NOI</th><th>Appraised value</th><th>UW NOI ÷ value</th><th>Latest servicer report</th><th>UW revenue /SF/yr</th><th>UW NOI /SF</th><th>Value /SF</th><th>Purchase price</th><th>Largest tenant</th><th>Deal</th></tr>`;
     const rows = list.map((r) => `<tr>
       <td class="label date">${esc(r.filed || "")}</td>
       <td class="label">${esc(r.property_name || "")}<br><span class="muted">${esc(r.address || "")}, ${esc(r.city || "")}</span>${r.apn ? "" : placeFacts(null, r.geo)}${r.apn ? `<br><a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : ""}</td>
@@ -54,13 +70,14 @@
       <td class="num">${r.uw_noi != null ? "$" + n0(r.uw_noi) : ""}</td>
       <td class="num">${r.appraised_value != null ? "$" + n0(r.appraised_value) : ""}${r.appraisal_date ? `<br><span class="muted">${esc(r.appraisal_date)}</span>` : ""}</td>
       <td class="num">${pct(r.uw_noi_to_appraised_value_pct)}</td>
+      <td class="label small">${perfCell(r)}</td>
       <td class="num">${r.uw_egi_per_sf != null ? m2(r.uw_egi_per_sf) : r.uw_egi_per_unit != null ? "$" + n0(r.uw_egi_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis))}/yr</span>` : ""}</td>
       <td class="num">${r.uw_noi_per_sf != null ? m2(r.uw_noi_per_sf) : r.uw_noi_per_unit != null ? "$" + n0(r.uw_noi_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis))}</span>` : ""}</td>
       <td class="num">${r.appraised_value_per_sf != null ? m2(r.appraised_value_per_sf) : r.appraised_value_per_unit != null ? "$" + n0(r.appraised_value_per_unit) + `<br><span class="muted">per ${esc(singular(r.size_basis || r.unit_of_measure))}</span>` : ""}</td>
       <td class="num">${r.purchase_price ? "$" + n0(r.purchase_price) : ""}</td>
       <td class="label">${esc(r.largest_tenant && !/^(NAP|N\/A)$/i.test(r.largest_tenant) ? r.largest_tenant : "")}</td>
       <td class="label"><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.deal || "filing")}</a>${r.missing && r.missing.length ? `<div class="issue warning">not in filing table: ${esc(r.missing.join(", "))}</div>` : ""}${(r.checks || []).map((c) => `<div class="issue warning">${esc(c)}</div>`).join("")}${r.also_in && r.also_in.length ? `<div class="muted small">also in ${r.also_in.map((a) => esc(a.deal)).join(", ")}</div>` : ""}${r.sale_ids && r.sale_ids.length ? `<div class="muted small">${r.sale_ids.length} recorded sale${r.sale_ids.length > 1 ? "s" : ""} of this property</div>` : ""}</td></tr>`).join("");
-    $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="16">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
+    $("cmbs").innerHTML = head + (rows || `<tr><td class="label" colspan="17">No CMBS records${t ? " of this type" : ""}.</td></tr>`);
     const m = meta && meta.cmbs;
     $("cmbs-status").textContent = m ? `${list.length} of ${m.records} records · ${m.filings_searched} filings searched · ${m.matched_to_parcel} matched to a South Coast parcel · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "CMBS data not in this build.";
   }

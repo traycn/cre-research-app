@@ -22,7 +22,7 @@ import time
 import requests
 
 from pipeline import drift, linking
-from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning, geocode
+from pipeline.sources import acs, census_tracts, cmbs, comps as comps_src, qoz, sbc_sales, zillow, city_zoning, geocode, cmbs_abs
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -43,6 +43,7 @@ SALES_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "re
 ZILLOW_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "zillow_reference.json"
 ZONING_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "zoning_reference.json"
 GEOCODE_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "geocode_reference.json"
+CMBS_MONTHLY_REFERENCE = pathlib.Path(__file__).resolve().parent.parent / "tests" / "reference" / "cmbs_monthly_reference.json"
 COUNTY_PREFIX = "06083"
 
 # Short keys keep parcels.json small; meta.json documents them.
@@ -146,7 +147,8 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
                    sales_data: dict | None = None, sales_reference: pathlib.Path = SALES_REFERENCE,
                    zillow_data: dict | None = None, zillow_reference: pathlib.Path = ZILLOW_REFERENCE,
                    zoning_data: dict | None = None, zoning_reference: pathlib.Path = ZONING_REFERENCE,
-                   geocoded: list[dict] | None = None, geocode_reference: pathlib.Path = GEOCODE_REFERENCE) -> dict:
+                   geocoded: list[dict] | None = None, geocode_reference: pathlib.Path = GEOCODE_REFERENCE,
+                   cmbs_monthly: dict | None = None, cmbs_monthly_reference: pathlib.Path = CMBS_MONTHLY_REFERENCE) -> dict:
     """Score the build against hand-verified golden parcels, field by field."""
     by_apn = {p["a"]: p for p in parcels}
     with golden_path.open(newline="", encoding="utf-8") as f:
@@ -154,7 +156,7 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
 
     fields = {k: {"compared": 0, "matched": 0, "mismatches": []} for k in
               ("present_in_build", "situs1", "polygon_sqft", "land_use", "tract_2010", "tract_2020", "oz_lists",
-               "cmbs_reference", "sales_reference", "zillow_reference", "zoning_reference", "geocode_reference")}
+               "cmbs_reference", "sales_reference", "zillow_reference", "zoning_reference", "geocode_reference", "cmbs_monthly_reference")}
 
     def score(field, apn, ok, got=None, expected=None):
         fields[field]["compared"] += 1
@@ -254,6 +256,16 @@ def quality_report(parcels: list[dict], golden_path: pathlib.Path = GOLDEN, tole
             got = {k: (COUNTY_PREFIX + g[k]) if g.get(k) else None for k in ("t10", "t20")}
             score("geocode_reference", exp["address"], got == {"t10": exp["t10"], "t20": exp["t20"]}, got,
                   {"t10": exp["t10"], "t20": exp["t20"]})
+
+    # The monthly CMBS parser must reproduce values hand-read from a known ABS-EE filing.
+    if cmbs_monthly is not None:
+        ref = json.loads(cmbs_monthly_reference.read_text(encoding="utf-8"))
+        got = cmbs_monthly.get("reference")
+        if got and got.get("accession") == ref["accession"] and got.get("property_name") == ref["property_name"]:
+            sub = {k: got.get(k) for k in ref["expected"]}
+            score("cmbs_monthly_reference", ref["property_name"], sub == ref["expected"], sub, ref["expected"])
+        elif cmbs_monthly.get("reference_expected"):
+            score("cmbs_monthly_reference", ref["property_name"], False, None, ref["expected"])
 
     for v in fields.values():
         v["match_rate"] = round(v["matched"] / v["compared"], 4) if v["compared"] else None
@@ -391,6 +403,14 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
         before = len(cmbs_data["records"])
         cmbs_data["records"] = cmbs.dedupe(cmbs_data["records"])
         cmbs_data["duplicates_merged"] = before - len(cmbs_data["records"])
+    cmbs_monthly = None
+    if cmbs_data and cmbs_data["records"]:
+        try:
+            cmbs_monthly = cmbs_abs.attach(session, cmbs_data["records"])
+            for e in cmbs_monthly["errors"][:5]:
+                warnings.append(f"CMBS monthly data: {e}")
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"CMBS monthly data unavailable: {exc}")
     for r in (cmbs_data or {}).get("records", []):
         r["id"] = cmbs.record_id(r)
         key = cmbs.address_key(r.get("address"))
@@ -466,6 +486,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
             "records": len(cmbs_data["records"]), "filings_searched": cmbs_data["filings_searched"],
             "matched_to_parcel": sum(1 for r in cmbs_data["records"] if r.get("apn")),
             "duplicates_merged": cmbs_data.get("duplicates_merged", 0),
+            "monthly": None if cmbs_monthly is None else {k: v for k, v in cmbs_monthly.items() if k != "reference"},
             "queries": cmbs_data["queries"], "retrieved_at": cmbs_data["retrieved_at"],
             "source": "SEC EDGAR full-text search, CMBS Annex A-1 (FWP/424B2/424B5/424H)",
             "note": "UW NOI / appraised value is lender underwriting at securitization, not a sale cap rate."},
@@ -510,7 +531,7 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
 
     quality = quality_report(parcels, oz_lists=oz_lists, cmbs_records=(cmbs_data or {}).get("records"),
                              sales_data=sales_data, zillow_data=zillow_data, zoning_data=zoning_data,
-                             geocoded=geocoded)
+                             geocoded=geocoded, cmbs_monthly=cmbs_monthly)
     quality["acs"] = acs_check(parcels, acs_data)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}
@@ -539,7 +560,7 @@ def acs_check(parcels: list[dict], acs_data: dict | None) -> dict | None:
 # Fields that must match every hand-verified golden parcel before a build may publish.
 # land_use is reported but not gated: its layer is optional and can be down.
 GATED_FIELDS = ("present_in_build", "situs1", "polygon_sqft", "tract_2010", "tract_2020", "oz_lists", "cmbs_reference",
-                "sales_reference", "zoning_reference", "geocode_reference")
+                "sales_reference", "zoning_reference", "geocode_reference", "cmbs_monthly_reference")
 
 
 def gate_failures(quality: dict) -> list[str]:

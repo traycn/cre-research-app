@@ -49,6 +49,8 @@
     if (r.occupancy_pct != null) bits.push(`occupancy ${r.occupancy_pct}%`);
     if (r.year_built) bits.push(`built ${r.year_built}`);
     if (r.units) bits.push(`${n0(r.units)} ${r.unit_of_measure || ""}`.trim());
+    const L = (r.performance || []).slice(-1)[0];
+    if (L && L.noi != null) bits.push(`latest servicer NOI $${n0(L.noi)} for ${L.financials_start || "?"} to ${L.financials_end || "?"}${L.occupancy_pct != null ? `, occupancy ${L.occupancy_pct}%` : ""}`);
     return bits.join(" · ") + (r.filed ? ` (filed ${r.filed})` : "");
   }
   function recordsFor(col) {
