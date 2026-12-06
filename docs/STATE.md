@@ -57,7 +57,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-Owner-approved plan (2026-12-06): A–F built → suggested comps and auto-filled grid rows → D CMBS monthly data → E government leases → F visual deploy check and golden parcels.
+Owner-approved plan (2026-12-06), PRs A–F: A 10-year sales, linking, drift · B Census geocoder for north county · C grid suggestions, auto-fill, hints · D CMBS monthly (ABS-EE) · E GSA federal leases · F visual check, golden parcels. Each merges after its checks pass.
 
 0. Owner: submit a few lease comps through the form (no free public source of rents).
 1. County (unincorporated) and other cities' zoning: no public service found; consider asking County P&D GIS.
