@@ -4,6 +4,23 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Rate per square foot; commercial year built/SF research
+
+**What changed**
+- PR #10 (records in the grid) merged as 6eeb087; deploy 47618715043 passed.
+- CMBS parser reads underwritten and most-recent **EGI** and **expenses**. It derives $/SF/yr (SF-measured properties) or $/unit (rooms, units) for revenue, NOI and value, and checks UW EGI − expenses = UW NOI. The Courtyard reference now also checks UW EGI $11,052,781, UW expenses $6,071,345 and most-recent EGI $11,052,781, read from the filing (gated as before).
+- Comps page: new **Rate per square foot** table (medians by type with n and range: lease rate, CMBS revenue, NOI, value, sale $/building SF, $/land SF). The CMBS table gains revenue/NOI/value per SF (or per room/unit), EGI check warnings and "also in" deals.
+- Parcel card: CMBS row shows revenue/NOI/value per SF (or per room); sale row shows $/land SF and $/building SF. Grid record text includes $/SF.
+- Tests: 118 offline (EGI fields, header variants, "Second Most Recent EGI" not mis-mapped, per-SF and per-room math, EGI check). Headless Chrome run of the Comps page and card against a local fake build showed no page errors.
+
+**Findings**
+- Commercial year built and building SF aren't published free (D-21): the county parcel master is filled almost only for residential. That target is closed as "no source". The same layer has city zoning by APN, now the next target. It also holds owner names and mailing addresses, which must never be fetched.
+
+**Follow-ups**
+- City and county zoning by APN (next).
+
+---
+
 ## 2026-12-05: Sales and CMBS records in the comparison grid; CMBS de-duplication
 
 **What changed**
