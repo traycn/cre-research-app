@@ -84,3 +84,10 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *Verification:* hand-read values must agree within 2% (`zillow_reference`), reported but **not gated**, because Zillow revises smoothed history. A changed header raises an error. Live tests check the county and metro files.
 - *Why:* the owner asked for it. It's free and attributable, and gives rent and value trends where no primary source exists.
 - *Consequences:* the data is modeled and residential-weighted. It isn't used in grid math or as comps.
+
+**D-19 (2026-12-05), Accepted.** County recorded sales and CMBS loan records go into the comparison grid as **facts, not rents**.
+- *Fact row:* a new row ("Recorded sale / CMBS loan") shows any sale or loan linked to the column's APN, or the record loaded into the column, with a source link and its basis ("transfer-tax price"; "lender underwriting, not a sale").
+- *Picker:* the per-column picker offers submitted comps (with rent), CMBS records of the grid's property type, and arm's-length county sales of the grid's type. Loading a record sets the name and APN, and prefills **age** from year built when known. It never fills rent, so the IREM math still requires each comp's rent and keeps flagging "No rent entered".
+- *CMBS de-duplication:* rows describing the same loan in several deals (same property, same UW NOI and appraised value) are merged, keeping the most complete, newest row and listing the other deals in `also_in`. A different NOI or value (e.g. a refinance) stays a separate record.
+- *IDs:* CMBS `cmbs-<sha1(filing URL|property)>`; sales `sale-<APN>-<date>` (a numeric suffix for same-day repeats), so saved grids keep working across rebuilds.
+- *Why:* sale and loan records describe value and income, not rent. Keeping them out of the rent math preserves the IREM method (D-11) while still putting them beside the comps.

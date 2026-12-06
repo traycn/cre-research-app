@@ -4,6 +4,21 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Sales and CMBS records in the comparison grid; CMBS de-duplication
+
+**What changed**
+- PR #9 (Zillow market context) merged as 71d0785; deploy 47615455532 passed. Not logged earlier: PR #9 also included commit d6ffd78, which decodes Zillow's streamed CSV lines (served without a charset, so `requests` yields bytes). The first live run caught it, and an offline test now covers it. One FEMA live check failed on a connection reset during that PR and passed on rerun.
+- Grid: new fact row "Recorded sale / CMBS loan" (county sales and CMBS records linked by APN, or loaded into the column). The column picker now lists submitted comps, CMBS records and arm's-length county sales of the grid's type; loading a record sets name and APN and prefills age from year built. Rent is never filled from records (D-19). The CSV export includes the records row. Long record text wraps.
+- Build: CMBS rows repeating the same loan across deals are merged (`also_in`; `meta.cmbs.duplicates_merged`). Stable record IDs for CMBS and sales.
+- `catalogs.json` regenerated (new fact row).
+- Tests: 110 offline (dedupe, stable IDs, unique sale IDs). The grid was also run in headless Chrome against a local fake build: sale load (name, APN, fact), CMBS fact row, CMBS load with age prefill (2012 → 14), no page errors, handbook sample still $17.50.
+
+**Follow-ups**
+- Lease comps from the owner remain the missing input for market rent.
+- Year built and building SF for commercial parcels; north county parcel polygons; office/retail/industrial sale prices.
+
+---
+
 ## 2026-12-05: Zillow market context; recorded sales on the parcel card
 
 **What changed**
