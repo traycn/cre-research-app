@@ -1,6 +1,6 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-06 (CMBS monthly data)
+Last updated: 2026-12-06 (GSA federal leases)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
@@ -16,7 +16,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - **Live site:** https://traycn.github.io/cre-research-app/. Search by APN or address. The property card shows lot size (GIS polygon and assessor acreage), county land use, FEMA flood zone (live), a parcel outline map (live) and an assessor-record link. There's also a data-quality table and deep links (`#apn=071-220-016`).
 - **Nightly build:** `pipeline/build.py` runs in the `Deploy site` workflow (11:23 UTC). It writes `site/data/{parcels,meta,quality}.json`, which aren't committed. It won't publish if golden parcels go missing or stop matching.
 - **Source adapters:** county GIS parcel layer (South Coast), assessor detail page (countywide), FEMA NFHL.
-- **Tests:** 140 offline tests (CI, including Python/JS grid parity) and 40 live checks plus a full build check (Verify, weekly and manual).
+- **Tests:** 144 offline tests (CI, including Python/JS grid parity) and 40 live checks plus a full build check (Verify, weekly and manual).
 - **Workflows:** `ci.yml`, `verify.yml` (verify + build-check), `pages.yml` (build + deploy, nightly). All on Node 24 actions.
 - **Comparison grid:** `pipeline/grid.py` + `site/grid-engine.js` (parity-tested), feature catalogs for office, industrial, retail and multifamily, and `site/grid.html` (editable, CSV/JSON/print). Sample: `site/grids/irem-sample.json`.
 - Comp submission issue form; `CLAUDE.md` and the docs.
@@ -40,6 +40,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 | County Recent Sales search (assessor) | Built: apartment (2–4, 5+) and residential land sales, 10 years (D-23), repeat sales and CMBS links, transfer-tax price; reference check gated. Residential uses only |
 | Zillow Research (ZORI, ZHVI) | Built: market context only (D-18); ZIP/city/county/metro; metro multifamily rent; attribution required; not gated |
 | LoopNet / Crexi | Excluded (terms prohibit scraping) |
+| GSA federal leases (IOLP, D-27) | Built: county federal leases (RSF, vacancy, term); rent only if GSA publishes it |
 | Office/retail/industrial sale prices | **Gap:** not in the county search; submitted comps + CMBS only |
 | Owner names | No online county source |
 
@@ -56,7 +57,7 @@ A free, GitHub-hosted CRE research app for our org that rebuilds the property da
 - Match-rate thresholds for fields not yet gated
 
 ## Next step
-In progress (owner-approved plan, 2026-12-06): A–D done → suggested comps and auto-filled grid rows → D CMBS monthly data → E government leases → F visual deploy check and golden parcels.
+In progress (owner-approved plan, 2026-12-06): A–E done → suggested comps and auto-filled grid rows → D CMBS monthly data → E government leases → F visual deploy check and golden parcels.
 
 0. Owner: submit a few lease comps through the form (no free public source of rents).
 1. County (unincorporated) and other cities' zoning: no public service found; consider asking County P&D GIS.
