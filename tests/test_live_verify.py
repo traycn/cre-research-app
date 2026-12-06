@@ -77,3 +77,42 @@ def test_parcel_exists_in_county_sources(row, http):
     else:
         d = fetch_detail(row["apn"], session=http)
         assert d["apn"] == row["apn"]
+
+
+# County Recent Sales search: the hand-read reference sales must parse the same live, and the
+# assessor detail page must show a transfer on or after each reference sale date.
+import datetime as _dt  # noqa: E402
+import json as _json  # noqa: E402
+import pathlib as _pathlib  # noqa: E402
+
+from pipeline.sources import sbc_sales  # noqa: E402
+
+SALES_REF = _json.loads((_pathlib.Path(__file__).parent / "reference" / "sales_reference.json").read_text())["records"]
+
+
+@pytest.fixture(scope="module")
+def live_sales(http):
+    out = {}
+    for exp in SALES_REF:
+        d = _dt.date.fromisoformat(exp["sale_date"])
+        start = _dt.date(d.year, 1 if d.month <= 6 else 7, 1)
+        end = _dt.date(d.year, 6, 30) if start.month == 1 else _dt.date(d.year, 12, 31)
+        key = (start, min(end, _dt.date.today()))
+        if key not in out:
+            out[key] = [sbc_sales.normalize(r) for r in sbc_sales.fetch_window(http, *key)]
+    return [r for rows in out.values() for r in rows]
+
+
+@pytest.mark.parametrize("exp", SALES_REF, ids=[e["apn"] for e in SALES_REF])
+def test_county_sale_matches_reference(exp, live_sales):
+    got = next((r for r in live_sales if r["apn"] == exp["apn"] and r["sale_date"] == exp["sale_date"]), None)
+    assert got is not None
+    for k, v in exp.items():
+        assert got[k] == v, k
+
+
+@pytest.mark.parametrize("exp", SALES_REF, ids=[e["apn"] for e in SALES_REF])
+def test_county_sale_agrees_with_assessor_transfer_date(exp, http):
+    d = fetch_detail(exp["apn"], session=http)
+    transfer = _dt.datetime.strptime(d["transfer_date"], "%m/%d/%Y").date()
+    assert transfer >= _dt.date.fromisoformat(exp["sale_date"])

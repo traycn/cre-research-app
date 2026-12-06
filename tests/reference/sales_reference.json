@@ -1,0 +1,10 @@
+{
+  "note": "Rows read by hand from the county Recent Sales search on 2026-12-05 (window 2026-06-01..2026-11-30, trustee's deeds excluded). Whenever the build reads the window that holds a sale date, the parsed record must match.",
+  "source_url": "https://sbcassessor.com/Assessor/SearchPropertySales.aspx",
+  "records": [
+    {"apn": "003-463-007", "sale_date": "2026-06-12", "address": "160 ASH AVE", "est_sale_price": 4850000,
+     "property_use": "Residential 5 or More Units", "acreage": 0.17, "doc_type": "DEED", "pct_reappraisable": 100.0},
+    {"apn": "079-551-016", "sale_date": "2026-07-21", "address": "406 ELLWOOD BEACH DR", "est_sale_price": 3235000,
+     "property_use": "Residential 5 or More Units", "acreage": 0.26, "doc_type": "DEED", "pct_reappraisable": 100.0}
+  ]
+}

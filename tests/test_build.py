@@ -5,7 +5,8 @@ import pathlib
 import pytest
 
 from pipeline import build as b
-from pipeline.sources import acs, census_tracts, cmbs, qoz
+from pipeline.sources import acs, census_tracts, cmbs, qoz, sbc_sales
+from tests.test_sales import PAGE1 as SALES_PAGE1, last_page as sales_last_page
 
 REF = json.loads(b.QOZ_REFERENCE.read_text())
 CMBS_HTML = (pathlib.Path(__file__).parent / "fixtures" / "cmbs_annex_sample.html").read_text()
@@ -48,11 +49,20 @@ class FakeSession:
         self.parcels, self.landuse, self.landuse_fails = parcels, landuse, landuse_fails
         self.issues = []
         self.cmbs_on = False
+        self.sales_fail = False
         self.headers = {}
         self.calls = []
 
+    def post(self, url, data=None, timeout=None, **kw):
+        self.calls.append((url, {"post": True}))
+        r = FakeResp(None, url); r.text = sales_last_page(); return r
+
     def get(self, url, params=None, timeout=None, headers=None):
         self.calls.append((url, dict(params or {})))
+        if url == sbc_sales.SALES_URL:
+            if self.sales_fail:
+                return FakeResp(None, url, status=503)
+            r = FakeResp(None, url); r.text = SALES_PAGE1; return r
         if url in census_tracts.TIGER_LAYERS.values():
             return FakeResp({"features": [{"attributes": {"GEOID": "06083003001"}, "geometry": {"rings": SQUARE}}]}, url)
         for key, spec in qoz.LISTS.items():
@@ -88,6 +98,12 @@ def parcel_feature(apn, situs="1 MAIN ST", sf=1000.0, acreage=0.02, x=-119.8, y=
     return {"attributes": {"APN": apn, "Situs1": situs, "Situs2": "GOLETA, CA 93117",
                            "Acreage": acreage, "Shape__Area": sf},
             "centroid": {"x": x, "y": y}}
+
+
+@pytest.fixture(autouse=True)
+def sales_cache(tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(sbc_sales, "CACHE", tmp_path_factory.mktemp("sales-cache"))
+    monkeypatch.setenv("SALES_YEARS", "1")
 
 
 @pytest.fixture
@@ -246,7 +262,7 @@ class LiveSession:
         self.headers = {}
         self.files = {"data/meta.json": meta, "data/parcels.json": parcels, "data/quality.json": quality}
         self.pages = pages or {"": "<h1>CRE Research</h1>", "grid.html": "Comparison grid", "comps.html": "Comps",
-                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]"}
+                               "grids/catalogs.json": '{"catalogs":{}}', "data/comps.json": "[]", "data/cmbs.json": "[]", "data/sales.json": "[]"}
 
     def get(self, url, params=None, timeout=None):
         path = url.split("/site/", 1)[1]
@@ -319,3 +335,42 @@ def test_gate_blocks_when_cmbs_parser_regresses():
             "property_name": "Courtyard Marriott Goleta", "address": "401 Storke Road", "city": "Goleta",
             "uw_noi": 4428796, "appraised_value": 52500000, "appraisal_date": "3/29/2023", "year_built": "2012", "units": 115}]
     assert any("cmbs_reference" in r for r in b.gate_failures(b.quality_report(parcels, cmbs_records=bad)))
+
+
+def test_build_collects_county_sales_and_joins_parcel(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    parcels = [parcel_feature("003-463-007", "160 ASH AVE", 7405.0, 0.17)]
+    result = b.build(tmp_path, session=FakeSession(parcels, []))
+    recs = json.loads((tmp_path / "sales.json").read_text())
+    assert recs and all(r["property_use"] in sbc_sales.INCOME_USES for r in recs)
+    ash = next(r for r in recs if r["apn"] == "003-463-007")
+    assert ash["est_sale_price"] == 4850000 and ash["parcel"]["sf"] == 7405
+    assert ash["price_per_land_sf_polygon"] == round(4850000 / 7405, 2)
+    m = result["meta"]["sales"]
+    assert m["records"] == len(recs) and m["matched_to_parcel"] >= 1 and m["arms_length"] < m["records"]
+    assert result["meta"]["warnings"] == []
+    f = result["quality"]["fields"]["sales_reference"]
+    assert f["matched"] == f["compared"]
+
+
+def test_build_survives_sales_outage(tmp_path, small_page, monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "test-key")
+    s = FakeSession([parcel_feature("071-220-016")], [])
+    s.sales_fail = True
+    result = b.build(tmp_path, session=s)
+    assert json.loads((tmp_path / "sales.json").read_text()) == []
+    assert result["meta"]["sales"] is None
+    assert any("County recorded sales unavailable" in w for w in result["meta"]["warnings"])
+
+
+def test_gate_blocks_when_sales_parser_regresses():
+    parcels = [{"a": "071-220-016", "s": "5320 OVERPASS RD", "sf": 45207}]
+    bad = {"windows": [{"start": "2026-01-01", "end": "2026-06-30"}],
+           "records": [{"apn": "003-463-007", "sale_date": "2026-06-12", "address": "160 ASH AVE",
+                        "est_sale_price": 485000, "property_use": "Residential 5 or More Units",
+                        "acreage": 0.17, "doc_type": "DEED", "pct_reappraisable": 100.0}]}
+    reasons = b.gate_failures(b.quality_report(parcels, sales_data=bad))
+    assert any("sales_reference" in r for r in reasons)
+    # A window that doesn't hold the reference sale isn't scored.
+    other = {"windows": [{"start": "2025-01-01", "end": "2025-06-30"}], "records": []}
+    assert b.quality_report(parcels, sales_data=other)["fields"]["sales_reference"]["compared"] == 0

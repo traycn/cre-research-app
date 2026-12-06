@@ -1,11 +1,11 @@
-/* Comps page: lists comps.json (built from GitHub Issue submissions). */
+/* Comps page: submitted comps (comps.json), county recorded sales (sales.json) and CMBS loan records (cmbs.json). */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const n0 = (v) => (v == null ? "" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
   const m2 = (v) => (v == null ? "" : "$" + Number(v).toFixed(2));
-  let comps = [], meta = null, cmbsRecs = [];
+  let comps = [], meta = null, cmbsRecs = [], sales = [];
 
   async function load(path) { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error(path + ": " + r.status); return r.json(); }
 
@@ -62,12 +62,39 @@
     $("cmbs-status").textContent = m ? `${list.length} of ${m.records} records · ${m.filings_searched} filings searched · ${m.matched_to_parcel} matched to a South Coast parcel · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "CMBS data not in this build.";
   }
 
-  ["f-type", "f-comp", "f-verified"].forEach((id) => $(id).addEventListener("change", () => { render(); renderCmbs(); }));
+  function renderSales() {
+    const t = $("f-type").value, k = $("f-comp").value, arms = $("f-arms").checked;
+    const list = (k === "lease" ? [] : sales).filter((r) => (!t || r.property_type === t) && (!arms || r.arms_length));
+    const head = `<tr><th>Sale date</th><th>Address · APN</th><th>Use</th><th>Location</th><th>Est. sale price</th><th>Land SF</th>` +
+      `<th>$/land SF</th><th>Bldg SF</th><th>$/bldg SF</th><th>Year built</th><th>Deed</th><th>Checks</th></tr>`;
+    const rows = list.map((r) => {
+      const poly = r.parcel && r.parcel.sf, landSf = poly || r.land_sf_from_acreage;
+      const perLand = poly ? r.price_per_land_sf_polygon : r.price_per_land_sf;
+      return `<tr>
+      <td class="label">${esc(r.sale_date || "")}</td>
+      <td class="label">${esc(r.address)}<br><span class="muted">${esc(r.city_line || "")}</span><br>` +
+        (r.parcel ? `<a class="src" href="./#apn=${esc(r.apn)}">${esc(r.apn)}</a>` : `<span class="src">${esc(r.apn)}</span>`) +
+        ` · <a class="src" href="${esc(r.assessor_url)}" target="_blank" rel="noopener">assessor</a></td>
+      <td class="label">${esc(r.property_use)}</td><td class="label">${esc(r.location || "")}</td>
+      <td class="num">${r.est_sale_price != null ? "$" + n0(r.est_sale_price) : ""}</td>
+      <td class="num">${n0(landSf)}${landSf ? `<br><span class="muted">${poly ? "GIS polygon" : "acreage"}</span>` : ""}</td>
+      <td class="num">${m2(perLand)}</td><td class="num">${n0(r.building_sf)}</td><td class="num">${m2(r.price_per_building_sf)}</td>
+      <td class="label">${esc(r.year_built || "")}</td>
+      <td class="label">${esc(r.doc_type)}${r.pct_reappraisable != null && r.pct_reappraisable < 100 ? ` · ${r.pct_reappraisable}%` : ""}</td>
+      <td class="label small">${(r.problems || []).map((p) => `<div class="issue warning">${esc(p)}</div>`).join("")}</td></tr>`;
+    }).join("");
+    $("sales").innerHTML = head + (rows || `<tr><td class="label" colspan="12">No recorded sales${t || k || arms ? " match these filters" : ""}.</td></tr>`);
+    const m = meta && meta.sales;
+    $("sales-status").textContent = m ? `${list.length} of ${m.records} sales shown · ${m.arms_length} priced full-interest deeds · ${m.matched_to_parcel} on a South Coast parcel · last ${m.years} years (${m.rows_read.toLocaleString()} county sale rows read) · retrieved ${new Date(m.retrieved_at).toLocaleDateString()}` : "County recorded sales not in this build.";
+  }
+
+  ["f-type", "f-comp", "f-verified", "f-arms"].forEach((id) => $(id).addEventListener("change", () => { render(); renderSales(); renderCmbs(); }));
   (async () => {
     try {
-      [comps, meta, cmbsRecs] = await Promise.all([load("data/comps.json"), load("data/meta.json"), load("data/cmbs.json").catch(() => [])]);
+      [comps, meta, cmbsRecs, sales] = await Promise.all([load("data/comps.json"), load("data/meta.json"),
+        load("data/cmbs.json").catch(() => []), load("data/sales.json").catch(() => [])]);
       if (meta.comps && meta.comps.form) $("submit").href = meta.comps.form;
-      render(); renderCmbs();
+      render(); renderSales(); renderCmbs();
     } catch (e) { $("status").textContent = "Could not load comps (" + e.message + ")."; }
   })();
 })();

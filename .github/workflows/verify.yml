@@ -50,6 +50,12 @@ jobs:
           path: .cache/sec
           key: sec-filings-${{ github.run_id }}
           restore-keys: sec-filings-
+      - name: Cache finalized county sales windows
+        uses: actions/cache@v6
+        with:
+          path: .cache/sales
+          key: county-sales-${{ github.run_id }}
+          restore-keys: county-sales-
       - name: Full data build with quality gate
         env:
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
