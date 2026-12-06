@@ -1,48 +1,47 @@
 # STATE: CRE Research App
 
-Last updated: 2026-12-05 (coverage fix merged to main)
+Last updated: 2026-12-05 (parcel search MVP)
 
 ## Goal
 A free, GitHub-hosted CRE research app for our org that rebuilds the property data shown on Crexi property-record pages from primary public sources. It starts with Santa Barbara County, CA and puts special emphasis on comps: lot size, building SF, rentable/usable SF, base rent, NOI and cap rate.
 
 ## Current phase
-Milestone 1 (skeleton) is done. Milestone 2 (parcels plus golden-parcel verification) is in progress.
+- Milestone 1 (skeleton): done.
+- Milestone 2 (parcels + verification): in progress; 2 of 26 golden parcels are hand-verified.
+- Milestone 4 (site): first version built for the South Coast; it goes live when merged.
+- Milestone 3 (Census, Opportunity Zones) and 5 (comps): not started.
 
-## What exists in the repo
-- `CLAUDE.md`, `README.md`, `LICENSE` (MIT; fill in the org name), `DATA-LICENSES.md`, `.gitignore`, `pytest.ini`
-- `pipeline/sources/sb_county_parcels.py`: county GIS parcel layer (polygon SF, centroid). **South Coast only.**
-- `pipeline/sources/sbc_assessor_detail.py`: assessor detail page, **countywide** (use, jurisdiction, acreage, transfer date, TRA, assessed values)
-- `pipeline/sources/fema_nfhl.py`: FEMA flood zone at a point
-- `tests/golden_parcels.csv`: 26 parcels with a `gis_coverage` column. Verified so far: 071-220-016 (Goleta) and 125-101-014 (Santa Maria).
-- `tests/test_offline.py` (12 tests, including the detail-page parser on a saved page) and `tests/test_live_verify.py` (routed by coverage)
-- Workflows `ci.yml`, `verify.yml` and `pages.yml`, on Node 24 action versions
-- Comp submission issue form; placeholder `site/index.html`
-
-## Setup status
-- `CENSUS_API_KEY` secret: set
-- First Verify run (47598672606): the reference parcel passed; 8 north county and Carpinteria parcels failed (outside GIS layer coverage)
-- Verify run on branch `fix/countywide-parcel-coverage` (47599105832): **30/30 passed**, no Node 20 warnings. Merged to `main` (fast-forward)
-- GitHub Pages source = GitHub Actions: confirm in repo settings
+## What exists
+- **Live site:** https://traycn.github.io/cre-research-app/. Search by APN or address. The property card shows lot size (GIS polygon and assessor acreage), county land use, FEMA flood zone (live), a parcel outline map (live) and an assessor-record link. There's also a data-quality table and deep links (`#apn=071-220-016`).
+- **Nightly build:** `pipeline/build.py` runs in the `Deploy site` workflow (11:23 UTC). It writes `site/data/{parcels,meta,quality}.json`, which aren't committed. It won't publish if golden parcels go missing or stop matching.
+- **Source adapters:** county GIS parcel layer (South Coast), assessor detail page (countywide), FEMA NFHL.
+- **Tests:** 20 offline tests (CI) and 30 live checks plus a full build check (Verify, weekly and manual).
+- **Workflows:** `ci.yml`, `verify.yml` (verify + build-check), `pages.yml` (build + deploy, nightly). All on Node 24 actions.
+- Comp submission issue form; `CLAUDE.md` and the docs.
 
 ## Data sources: status
 | Source | Status |
 | --- | --- |
-| County GIS parcel layer | Working; South Coast only (~53.5k of ~133k parcels) |
-| Assessor detail page | Working countywide; live check passing on 071-220-016 and 125-101-014 |
-| FEMA NFHL | Working (reference parcel = zone X) |
-| Countywide parcel polygons | **Gap:** other countywide layers found need a token |
-| Census ACS + geocoder | To do (milestone 3) |
-| CDFI Opportunity Zone lists (2018 + 2027-01-01) | To do (milestone 3) |
+| County GIS parcel layer | Working; South Coast only (53,512 parcels); allows browser requests |
+| County public parcel layer (land use) | Working in the build; no browser requests |
+| Assessor detail page | Working countywide (link out from the site; no browser requests) |
+| FEMA NFHL | Working; allows browser requests |
+| Countywide parcel polygons | **Gap:** other countywide layers need a token |
+| Census ACS + geocoder, Opportunity Zones | To do (milestone 3) |
 | City and county zoning | To do; route by assessor jurisdiction |
-| SEC EDGAR CMBS ABS-EE | To do (milestone 5) |
-| Owner names | No online county source; recorder index or bizfile only |
+| SEC EDGAR CMBS | To do (milestone 5) |
+| Owner names | No online county source |
+
+## Known data facts
+- 071-220-016: polygon 45,207 SF vs assessor 1.14 ac (about 9% gap); land use "Nurseries, Greenhouses"; FEMA zone X; last transfer 1982.
+- Many condo-unit parcels have 0 assessor acreage.
 
 ## Open questions
-- Where to get countywide parcel polygons for free (county open data download, a request to the county GIS office, or the $300 ReportAll county file, which would conflict with free and public)
-- Match-rate thresholds per field for CI
-- Each county and city source's redistribution terms (`DATA-LICENSES.md`)
+- Free countywide parcel polygons (county GIS office request?)
+- How to show assessed values inline without a server
+- Match-rate thresholds for fields not yet gated
 
 ## Next step
-1. Fill in expected values for the remaining 24 golden parcels.
-2. Add a per-field match-rate report to the Verify workflow.
-3. Find a free countywide parcel-polygon source for north county.
+1. Check the live site's map and flood lookups after deploy.
+2. Hand-verify more golden parcels (the build gate gets stronger with each).
+3. Milestone 3: Census demographics (key is set) and Opportunity Zone flags (2018 + 2027 lists).

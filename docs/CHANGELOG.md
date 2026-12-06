@@ -4,6 +4,26 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Parcel search MVP (milestone 4, South Coast)
+
+**What changed**
+- `pipeline/build.py`: a nightly build pages through the county GIS parcel layer (53,512 South Coast parcels: APN, situs, assessor acreage, polygon SF, centroid), joins county land use, and writes `parcels.json`, `meta.json` and `quality.json` into `site/data` at deploy time (not committed). Quality gate added (D-10).
+- `site/`: a search page by APN or address. The property card shows lot size (GIS and assessor), land use, flood zone (live from FEMA) and a parcel outline map (live from the county GIS, OpenStreetMap tiles), with a source link on every value. It also has an assessor-record link, a flag when acreage and polygon differ by more than 10%, a data-quality table and deep links (`#apn=`).
+- `pages.yml`: builds data, then deploys; runs nightly at 11:23 UTC plus on push. `verify.yml`: added a full `build-check` job. `ci.yml`: added a JavaScript syntax check.
+- Tests: 8 new offline tests for the build (pagination, land-use join and fallback, empty-layer refusal, quality scoring, gate).
+- Decisions D-09 and D-10.
+
+**Results**
+- Verify run 47600123633 on `feat/search-mvp`: live checks 30/30. Full build: 53,512 parcels, gate passed (golden present 18/18; address, lot SF and land use 1/1 each), 0 warnings. parcels.json is 8.0 MB raw / 1.0 MB gzipped.
+- Local headless render with sample data: search, card, flags, deep link and quality table work, with no script errors. The map and FEMA lookups can only be checked on the live site.
+
+**Follow-ups**
+- After deploy, check the live map and flood lookups.
+- Fill in expected values for the remaining golden parcels (the gate grows with them).
+- North county parcel polygons; inline assessor values (needs a source that allows browser requests, or a nightly fetch for selected parcels).
+
+---
+
 ## 2026-12-05: Merge coverage fix to main
 
 **What changed**

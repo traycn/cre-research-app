@@ -30,3 +30,10 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 **D-08 (2026-12-05), Accepted.** Parcel data comes from two county sources. The GIS parcel layer supplies polygons on the South Coast; the assessor detail page supplies use, jurisdiction, acreage, transfer date and values countywide.
 - *Why:* The first Verify run showed the GIS layer (`ParcelBaseMap`, and `Assessors_Parcels_County_Public`) covers only about 53.5k South Coast parcels, out of about 133k countywide. Carpinteria, Santa Maria and Lompoc parcels were "not found". The detail page covers them. Other countywide layers found need a login token.
 - *Consequences:* North county parcels have no polygon yet, so lot SF there comes only from assessor acreage. Each golden parcel records its `gis_coverage`. Requests to the detail page are kept low-volume with a declared User-Agent.
+
+**D-09 (2026-12-05), Accepted.** The first search site uses a plain JSON parcel file (built nightly) searched in the browser, plus live browser calls for parcel outline (county GIS) and flood zone (FEMA). The assessor record is a link out. This supersedes the DuckDB-WASM/Parquet plan in D-03 for now.
+- *Why:* 53.5k parcels is 8 MB raw / ~1 MB gzipped, small enough for plain JavaScript search with no extra libraries. The county GIS and FEMA allow browser (cross-origin) requests; sbcassessor.com and the county public land-use layer do not.
+- *Consequences:* Assessed values, last transfer and jurisdiction aren't shown inline yet. Revisit DuckDB-WASM/Parquet when north county or more fields push the file size up.
+
+**D-10 (2026-12-05), Accepted.** The nightly build refuses to publish (and the previous site stays live) if any South Coast golden parcel is missing from the build, or any hand-verified address or lot SF stops matching. Land use is reported but not gated, because its layer is optional.
+- *Why:* A bad pull from a county server should never replace a good site.
