@@ -13,6 +13,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import pathlib
 import re
 import sys
@@ -20,7 +21,7 @@ import time
 
 import requests
 
-from pipeline.sources import census_tracts, qoz
+from pipeline.sources import acs, census_tracts, qoz
 
 PARCEL_LAYER = (
     "https://services3.arcgis.com/hMpg7vsYb74pEKjX/ArcGIS/rest/services/"
@@ -231,6 +232,17 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
                 p[f"t{v[2:]}"] = g[len(COUNTY_PREFIX):]
     oz_lists = {k: qoz.fetch_list(k, session, COUNTY_PREFIX) for k in ("2018", "2027")}
 
+    # Census ACS demographics by 2020 tract (needs the free key; optional, so a failure is a warning).
+    acs_data = None
+    key = os.environ.get("CENSUS_API_KEY", "").strip()
+    if key:
+        try:
+            acs_data = acs.fetch_tracts(key, session)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"Census ACS unavailable: {exc}")
+    else:
+        warnings.append("CENSUS_API_KEY not set; demographics skipped")
+
     parcels.sort(key=lambda p: p["a"])
     (out_dir / "parcels.json").write_text(json.dumps(parcels, separators=(",", ":")), encoding="utf-8")
 
@@ -254,6 +266,8 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
                    "source_notice": o["notice"], "notice_name": o["notice_name"], "retrieved_at": o["retrieved_at"]}
                for k, o in oz_lists.items()},
         "oz_transition_notice": qoz.TRANSITION_NOTICE,
+        "acs": None if acs_data is None else {k: acs_data[k] for k in
+                                               ("year", "survey", "source_url", "retrieved_at", "county", "tracts")},
         "live_in_browser": {
             "parcel_outline": "County GIS parcel layer, queried when a parcel is opened",
             "flood_zone": "FEMA National Flood Hazard Layer, queried at the parcel centroid when a parcel is opened",
@@ -264,8 +278,29 @@ def build(out_dir: pathlib.Path, session: requests.Session | None = None, limit:
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     quality = quality_report(parcels, oz_lists=oz_lists)
+    quality["acs"] = acs_check(parcels, acs_data)
     (out_dir / "quality.json").write_text(json.dumps(quality, indent=2), encoding="utf-8")
     return {"meta": meta, "quality": quality}
+
+
+def acs_check(parcels: list[dict], acs_data: dict | None) -> dict | None:
+    """Consistency checks on the ACS pull (reported, not gated)."""
+    if not acs_data:
+        return None
+    tr = acs_data["tracts"]
+    tract_pop = sum(v["population"] or 0 for v in tr.values())
+    county_pop = acs_data["county"].get("population") or 0
+    with_t20 = [p for p in parcels if p.get("t20")]
+    covered = sum(1 for p in with_t20 if (tr.get(p["t20"]) or {}).get("population") is not None)
+    return {
+        "survey": acs_data["survey"],
+        "tracts": len(tr),
+        "tract_population_sum": tract_pop,
+        "county_population": county_pop,
+        "sum_vs_county_pct_diff": round(100 * (tract_pop - county_pop) / county_pop, 2) if county_pop else None,
+        "parcels_with_tract_demographics": covered,
+        "parcels_with_tract": len(with_t20),
+    }
 
 
 # Fields that must match every hand-verified golden parcel before a build may publish.

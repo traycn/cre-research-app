@@ -56,6 +56,15 @@
     });
     return out;
   }
+  function acsFacts(p) {
+    const A = parcelMeta && parcelMeta.acs;
+    const d = A && p.t20 && A.tracts[p.t20];
+    if (!d) return {};
+    return {
+      tract_population: d.population, tract_income: d.median_household_income, tract_renter_pct: d.renter_pct,
+      acs_survey: A.survey, acs_source: A.source_url,
+    };
+  }
   function factsFor(apn) {
     const p = parcels && parcels.get(apn);
     if (!p) return { not_found: true, sources: { assessor: ASSESSOR_PAGE + apn.replace(/-/g, "") } };
@@ -63,6 +72,7 @@
       address: [p.s, p.c].filter(Boolean).join(", "),
       lot_sf: p.sf ?? null, acreage: p.ac ?? null, land_use: p.lu ?? null, x: p.x, y: p.y,
       ...ozFacts(p),
+      ...acsFacts(p),
       retrieved_at: parcelMeta ? parcelMeta.generated_at : null,
       sources: {
         gis: `${PARCEL_LAYER}?${qs({ where: `APN='${apn}'`, outFields: "APN,Situs1,Situs2,Acreage,Shape__Area", returnGeometry: "false", f: "json" })}`,
@@ -194,7 +204,7 @@
       if (!c.apn) { (cfg.fact_rows || []).forEach((fr) => set(fr.key, "")); return; }
       if (f.not_found) {
         set("address", `<span class="muted">Not in South Coast parcel data</span>${link(S.assessor, "assessor record")}`);
-        ["lot_sf", "acreage", "land_use", "flood_zone", "oz_2018", "oz_2027", "distance_mi"].forEach((k) => set(k, ""));
+        ["lot_sf", "acreage", "land_use", "flood_zone", "oz_2018", "oz_2027", "tract_population", "tract_income", "tract_renter_pct", "distance_mi"].forEach((k) => set(k, ""));
         return;
       }
       set("address", `${esc(f.address || "")}${link(S.assessor, "assessor")}`);
@@ -204,6 +214,10 @@
       set("flood_zone", f.flood_zone ? `${esc(f.flood_zone)}${link(S.flood)}` : f.flood_failed ? `<span class="muted">lookup failed</span>${link(S.flood, "try source")}` : `<span class="muted">${f.x != null ? "checking…" : ""}</span>`);
       set("oz_2018", f.oz_2018 ? `${esc(f.oz_2018)}${link(f.oz_2018_source, "IRS notice")}` : "");
       set("oz_2027", f.oz_2027 ? `${esc(f.oz_2027)}${link(f.oz_2027_source, "IRS notice")}` : "");
+      const acsLink = link(f.acs_source, "ACS");
+      set("tract_population", f.tract_population != null ? `${Number(f.tract_population).toLocaleString("en-US")}${acsLink}` : "");
+      set("tract_income", f.tract_income != null ? `$${Number(f.tract_income).toLocaleString("en-US")}${acsLink}` : "");
+      set("tract_renter_pct", f.tract_renter_pct != null ? `${f.tract_renter_pct}%${acsLink}` : "");
       set("distance_mi", ci === "s" ? `<span class="muted">subject</span>` : f.distance_mi != null ? `${f.distance_mi}` : "");
     });
     const asof = grid.subject.facts && grid.subject.facts.retrieved_at;

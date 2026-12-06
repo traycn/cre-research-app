@@ -110,6 +110,9 @@ FACT_ROWS = [
     {"key": "flood_zone", "label": "FEMA flood zone", "source": "FEMA National Flood Hazard Layer"},
     {"key": "oz_2018", "label": "Opportunity Zone, 2018 designation", "source": "CDFI Fund list / IRS Notice 2018-48 (2010 tracts)"},
     {"key": "oz_2027", "label": "Opportunity Zone, 2027-2036 designation", "source": "CDFI Fund list / IRS Notice 2026-67 (2020 tracts)"},
+    {"key": "tract_population", "label": "Tract population (ACS)", "source": "Census ACS 5-year, 2020 tract"},
+    {"key": "tract_income", "label": "Tract median household income (ACS)", "source": "Census ACS 5-year, 2020 tract"},
+    {"key": "tract_renter_pct", "label": "Tract renter-occupied % (ACS)", "source": "Census ACS 5-year, 2020 tract"},
     {"key": "distance_mi", "label": "Distance to subject (mi)", "source": "Computed from parcel centroids"},
 ]
 RATING_MAX_AGE_DAYS = 365

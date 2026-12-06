@@ -4,6 +4,21 @@ Newest first. Each entry: date, chat topic, what changed, files and commits, fol
 
 ---
 
+## 2026-12-05: Census demographics, automatic live-site check, auto-merge policy
+
+**What changed**
+- PR #3 merged. Live check: 411 State St shows OZ 2027 Yes / 2018 No with the change flag; quality 100% (tract_2010 18/18, tract_2020 18/18, oz_lists 2/2). **1,452 South Coast parcels become Opportunity Zones on 2027-01-01**, all in tract 06083000900; no South Coast parcel was in a 2018 zone (those tracts are in north county, not yet in the parcel data).
+- `pipeline/sources/acs.py`: Census ACS 5-year by 2020 tract plus the county total (newest release; 2020–2024 at present). The build adds `meta.acs` and an `acs` consistency block to quality.json. `CENSUS_API_KEY` is passed to the deploy and build-check jobs.
+- Card: a "Tract demographics" row with county comparison and source. Grid facts: tract population, median household income, renter %.
+- `pipeline/livecheck.py` plus a `live-check` job in `Deploy site`, run after every deploy.
+- CLAUDE.md: the owner's auto-merge + live-check rule. Decisions D-13 and D-14.
+- Tests: 51 offline (ACS parsing, sentinels, key never in outputs, missing-key warning, live-check pass and fail cases).
+
+**Follow-ups**
+- Comp intake (next).
+
+---
+
 ## 2026-12-05: Opportunity Zones (2018 and 2027 designations)
 
 **What changed**
