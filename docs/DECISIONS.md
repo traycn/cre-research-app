@@ -91,3 +91,15 @@ A record of decisions and why they were made. Format per entry: ID, date, status
 - *CMBS de-duplication:* rows describing the same loan in several deals (same property, same UW NOI and appraised value) are merged, keeping the most complete, newest row and listing the other deals in `also_in`. A different NOI or value (e.g. a refinance) stays a separate record.
 - *IDs:* CMBS `cmbs-<sha1(filing URL|property)>`; sales `sale-<APN>-<date>` (a numeric suffix for same-day repeats), so saved grids keep working across rebuilds.
 - *Why:* sale and loan records describe value and income, not rent. Keeping them out of the rent math preserves the IREM method (D-11) while still putting them beside the comps.
+
+**D-20 (2026-12-05), Accepted.** Rate per square foot is shown from primary sources only, each figure labeled by source and basis:
+- *Lease rate:* submitted lease comps, effective rent if given, else base (annual $/SF; multifamily $/unit/month).
+- *Revenue:* CMBS **underwritten EGI** ÷ net rentable SF (annual $/SF; per unit/room for unit-measured properties), labeled as lender underwriting that includes reimbursements and other income. It's a proxy for gross rent, not an asking rate. The parser now reads underwritten and most-recent EGI and expenses, and flags any record where UW EGI − expenses ≠ UW NOI (beyond $5 or 0.1%).
+- *Also:* CMBS UW NOI/SF and appraised value/SF, sale $/building SF (submitted and county sales) and $/land SF (county sales; GIS polygon, else acreage).
+- *Display:* the Comps page has a "Rate per square foot" table of medians by property type (n and range shown); the CMBS table, parcel card and grid record row show per-SF (or per-unit) figures.
+
+**D-21 (2026-12-05), Accepted.** No free primary source exists for **commercial** year built or building SF; it isn't built.
+- *Checked:* the assessor detail page (no characteristics) and the county assessor parcel master on the City of Santa Barbara GIS portal (`AccelaParcelMasterTestOct2026`, ~57k South Coast parcels). In that layer, year built is filled for only about 12 single-story office, 7 multi-story office, 7 retail and 4 warehouse parcels, and building SF is sparser still, while single-family and condo parcels are almost all filled. The county Recent Sales search fills year built and SF only for houses and condos.
+- *Sources that stay:* CMBS (year built, NRA) for loan-backed properties and the submitted comp form.
+- *Privacy rule:* that parcel master also contains **owner names and mailing addresses**. Any future adapter on it must request explicit non-personal `outFields` only (never `*`), and owner data is never fetched or published.
+- *Next:* the same layer (and the city's AUD/ODDS layers) carries city **zoning** and general-plan designation by APN, the next build target.

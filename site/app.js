@@ -155,7 +155,7 @@
       return field("Market context (Zillow)", html, zillow.source_page, `${zillow.attribution} Modeled indexes for context, not comps.`);
     };
     const saleFields = () => (salesByApn.get(p.a) || []).slice(0, 2).map((r) => field("Recorded sale (county)",
-      `${r.est_sale_price != null ? "$" + num(r.est_sale_price) : "no price"} · ${esc(r.sale_date)} · ${esc(r.property_use)}${r.problems && r.problems.length ? ` <span class="muted">(${esc(r.problems.join("; "))})</span>` : ""}`,
+      `${r.est_sale_price != null ? "$" + num(r.est_sale_price) : "no price"}${r.price_per_land_sf_polygon != null ? ` ($${num(r.price_per_land_sf_polygon, 2)}/land SF)` : r.price_per_land_sf != null ? ` ($${num(r.price_per_land_sf, 2)}/land SF)` : ""}${r.price_per_building_sf != null ? ` · $${num(r.price_per_building_sf, 2)}/bldg SF` : ""} · ${esc(r.sale_date)} · ${esc(r.property_use)}${r.problems && r.problems.length ? ` <span class="muted">(${esc(r.problems.join("; "))})</span>` : ""}`,
       r.assessor_url, "County Recent Sales search; price estimated from transfer tax."));
     const ozField = (key) => {
       const st = ozStatus(p, key);
@@ -185,7 +185,9 @@
       marketField(),
       ...saleFields(),
       ...(cmbsByApn.get(p.a) || []).map((r) => field("CMBS loan record",
-        `UW NOI $${num(r.uw_noi)} · appraised $${num(r.appraised_value)}${r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : ""}${r.occupancy_pct != null ? ` · occupancy ${r.occupancy_pct}%` : ""}`,
+        `UW NOI $${num(r.uw_noi)} · appraised $${num(r.appraised_value)}${r.uw_noi_to_appraised_value_pct != null ? ` (${r.uw_noi_to_appraised_value_pct}%)` : ""}${r.occupancy_pct != null ? ` · occupancy ${r.occupancy_pct}%` : ""}` +
+        (r.uw_egi_per_sf != null ? `<br>Revenue $${num(r.uw_egi_per_sf, 2)}/SF/yr · NOI $${num(r.uw_noi_per_sf, 2)}/SF · value $${num(r.appraised_value_per_sf, 0)}/SF`
+          : r.uw_egi_per_unit != null ? `<br>Revenue $${num(r.uw_egi_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}/yr · value $${num(r.appraised_value_per_unit)} per ${String(r.size_basis || "unit").toLowerCase().replace(/s$/, "")}` : ""),
         r.source_url, `${r.property_name}, ${r.deal}, filed ${r.filed}${r.appraisal_date ? `; appraisal ${r.appraisal_date}` : ""}. Lender underwriting, not a sale.`)),
       field("Coordinates", p.x != null ? `${p.y.toFixed(5)}, ${p.x.toFixed(5)}` : "—", null),
     ];

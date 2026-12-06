@@ -56,6 +56,10 @@ FIELDS = {
     "most_recent_noi": r"^most recent noi$",
     "most_recent_noi_date": r"^most recent noi date$",
     "uw_noi": r"^(underwritten net operating income|underwritten noi|uw noi)$",
+    "uw_egi": r"^(underwritten egi|underwritten effective gross income|underwritten revenues?|uw revenues?|uw egi)$",
+    "uw_expenses": r"^(underwritten expenses|underwritten total expenses|uw expenses|uw total expenses)$",
+    "most_recent_egi": r"^(most recent egi|most recent effective gross income|most recent revenues?)$",
+    "most_recent_expenses": r"^(most recent expenses|most recent total expenses)$",
     "uw_ncf": r"^(underwritten net cash flow|underwritten ncf|uw ncf)$",
     "uw_occupancy_pct": r"^(underwritten economic occupancy|underwritten occupancy rate|uw occupancy)$",
     "purchase_price": r"^uses: purchase price$",
@@ -67,7 +71,9 @@ FIELDS = {
     "in_qoz": r"^property located within a qualified opportunity zone \(y/n\)$",
 }
 NUMERIC = {"units", "occupancy_pct", "appraised_value", "most_recent_noi", "uw_noi", "uw_ncf",
-           "uw_occupancy_pct", "purchase_price", "largest_tenant_sf"}
+           "uw_occupancy_pct", "purchase_price", "largest_tenant_sf",
+           "uw_egi", "uw_expenses", "most_recent_egi", "most_recent_expenses"}
+SF_UNITS = re.compile(r"^(sf|sq\.? ?ft\.?|square feet|nra)$", re.I)
 KEY_FIELDS = ("uw_noi", "appraised_value", "appraisal_date", "occupancy_pct", "year_built", "units")
 
 
@@ -181,6 +187,7 @@ def finalize(rec: dict, filing: dict) -> dict:
     out["uw_noi_to_appraised_value_pct"] = round(100 * noi / val, 2) if noi and val else None
     out["uw_noi_to_purchase_price_pct"] = round(100 * noi / price, 2) if noi and price else None
     out["appraised_value_per_unit"] = round(val / out["units"], 2) if val and out["units"] else None
+    out.update(per_size(out))
     out["missing"] = [k for k in KEY_FIELDS if out.get(k) in (None, "")]
     out.update({"deal": filing["deal"], "form": filing["form"], "filed": filing["date"], "source_url": filing["url"]})
     out["id"] = hashlib.sha1(f"{filing['url']}|{rec.get('loan_id')}|{rec.get('property_name')}".encode()).hexdigest()[:12]
@@ -293,4 +300,25 @@ def dedupe(records: list[dict]) -> list[dict]:
         keep = dict(rows[0])
         keep["also_in"] = [{"deal": r.get("deal"), "filed": r.get("filed"), "source_url": r.get("source_url")} for r in rows[1:]]
         out.append(keep)
+    return out
+
+
+def per_size(rec: dict) -> dict:
+    """$/SF/yr (SF-measured properties) or $/unit (units, rooms, pads) for revenue, NOI and value, plus a
+    check that underwritten EGI - expenses = underwritten NOI (within $5 or 0.1%)."""
+    size, uom = rec.get("units"), str(rec.get("unit_of_measure") or "").strip()
+    out = {"size_basis": None, "uw_egi_per_sf": None, "most_recent_egi_per_sf": None, "uw_noi_per_sf": None,
+           "appraised_value_per_sf": None, "uw_egi_per_unit": None, "uw_noi_per_unit": None, "checks": []}
+    if size and size > 0:
+        per = lambda v: round(v / size, 2) if v else None  # noqa: E731
+        if SF_UNITS.match(uom):
+            out.update(size_basis="SF", uw_egi_per_sf=per(rec.get("uw_egi")), most_recent_egi_per_sf=per(rec.get("most_recent_egi")),
+                       uw_noi_per_sf=per(rec.get("uw_noi")), appraised_value_per_sf=per(rec.get("appraised_value")))
+        elif uom:
+            out.update(size_basis=uom, uw_egi_per_unit=per(rec.get("uw_egi")), uw_noi_per_unit=per(rec.get("uw_noi")))
+    egi, exp, noi = rec.get("uw_egi"), rec.get("uw_expenses"), rec.get("uw_noi")
+    if egi and exp is not None and noi:
+        diff = egi - exp - noi
+        if abs(diff) > max(5, 0.001 * abs(noi)):
+            out["checks"].append(f"UW EGI - expenses differs from UW NOI by ${diff:,.0f}")
     return out
